@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { AppHeader } from '@/components/layout/app-header';
 import { BottomNav } from '@/components/layout/bottom-nav';
 import { OfflineTenantPersistence } from '@/components/pwa/offline-tenant-persistence';
+import { DashboardPowerSyncShell } from '@/components/powersync/dashboard-screen-preloader';
 
 export default async function DashboardLayout({
   children,
@@ -40,7 +41,9 @@ export default async function DashboardLayout({
         tenantId={selectedTenantId}
         enabled={Boolean(selectedTenantId)}
       />
-      <main className="flex-1 pb-20 sm:pb-6">{children}</main>
+      <DashboardPowerSyncShell initialTenantId={selectedTenantId}>
+        <main className="flex-1 pb-20 sm:pb-6">{children}</main>
+      </DashboardPowerSyncShell>
       <BottomNav systemRole={systemRole} />
     </>
   );

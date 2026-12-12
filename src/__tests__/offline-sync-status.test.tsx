@@ -68,6 +68,14 @@ describe('offline sync status & manual mode toggle', () => {
     expect(mockConnect).toHaveBeenCalledWith(expect.any(SupabasePowerSyncConnector));
   });
 
+  it('defaults new devices to online sync while preserving an explicit local-only choice', () => {
+    localStorage.removeItem('powersync_sync_mode');
+    expect(getSyncMode()).toBe('online');
+
+    setSyncMode('local');
+    expect(getSyncMode()).toBe('local');
+  });
+
   it('shows a not-yet-synced state and disables sync while offline in online mode', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     mockUseStatus.mockReturnValue({

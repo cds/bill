@@ -6,7 +6,7 @@ const EVENT_NAME = 'powersync_sync_mode_changed';
 export function getSyncMode(): SyncMode {
   if (typeof localStorage === 'undefined') return 'local';
   const stored = localStorage.getItem(KEY);
-  return stored === 'online' || stored === 'local' ? stored : 'local';
+  return stored === 'local' ? 'local' : 'online';
 }
 
 export function setSyncMode(mode: SyncMode): void {

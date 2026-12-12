@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Settings, Users, Activity, LogOut, Shield } from 'lucide-react';
+import { Settings, Users, Activity, LogOut, Shield, ArrowLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createBrowserClient } from '@supabase/ssr';
 import { useRouter } from 'next/navigation';
@@ -52,10 +52,13 @@ export function AdminHeader() {
             ))}
           </nav>
         </div>
-        <div className="flex items-center space-x-4">
-           {/* Link to standard app to let admin use it normally */}
-           <Link href="/" className="text-sm font-medium text-muted-foreground hover:text-foreground hidden sm:block">
-             Exit to App
+        <div className="flex items-center gap-2">
+           <Link
+             href="/"
+             className="inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+           >
+             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+             <span>Dashboard</span>
            </Link>
            <button onClick={handleLogout} className="text-muted-foreground hover:text-foreground p-2">
              <LogOut className="w-5 h-5" />
