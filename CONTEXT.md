@@ -205,6 +205,14 @@ the route/action behavior when those implementations change.
 - Admin has a separate Dashboard return button in the header on both desktop and mobile.
 - Focused Vitest coverage verifies the default sync mode, server-rendered status label, tenant stream subscription, real download progress, route prefetch coverage, and ready state.
 
+### Online/Offline Screen UI Update — 2026-12-12
+
+- Online and network-connected screens no longer show `"(Offline)"` in Product, Party, or other standard form titles.
+- Explicit Local-only mode and disconnected browser state both use the offline-mode UI treatment.
+- Dashboard screens receive a subtle grey `offline-mode` frame only in Local-only or network-offline state; Online mode remains standard in color.
+- Screen copy distinguishes synced/local-first behavior from actual sync or network mode, including Items, Parties, Sales, and Reports.
+- Tests cover Online mode, Local-only mode, network-offline mode, and the `data-offline-mode` frame state.
+
 ### Offline Boundary
 
 - PowerSync preloads synced tenant business data: items, parties, invoices, invoice items, and expenses.
@@ -234,3 +242,48 @@ the route/action behavior when those implementations change.
 - `npx vitest run src/__tests__/dashboard-screen-preloader.test.tsx src/__tests__/offline-sync-status.test.tsx`
 - `npx tsc --noEmit`
 - `npm run build`
+
+## Performance Issue Backlog — Planned Fixes
+
+This is a static-code audit, not a substitute for browser or production tracing. Measure before and after each item.
+
+### P0 — Fix Before Launch
+
+| Issue | Evidence | Fix plan | Acceptance target |
+|---|---|---|---|
+| Unmeasured "preload complete" state | The preloader increments route progress when `router.prefetch()` is called, not when Next.js confirms route data and JavaScript chunks are cached. | Change route preloading to track Next.js route completion, browser cache readiness, or a verified cache fetch for `_next/static` chunks. Keep only data-stream readiness as the offline guarantee. | A route marked ready must have loaded successfully in a controlled offline navigation test. |
+| Eager prefetching of 13 routes | The dashboard layout currently calls `prefetch()` for every route immediately, including Admin, Team, Logs, all reports, and edit/new screens. | Prioritize `/items`, `/sales`, `/sales/new`, `/parties`, and `/expenses`; prefetch Reports and role-only routes only for authorized users or after idle time. | Initial dashboard network load does not regress by more than 10% in the common worker/user path. |
+| Party report page retains legacy server implementation | [src/app/(dashboard)/reports/parties/page.tsx](src/app/(dashboard)/reports/parties/page.tsx) still contains server imports and a large unreachable legacy page below the offline wrapper. | Remove all legacy imports, server queries, and unreachable JSX; keep one small PowerSync route wrapper. | TypeScript/ESLint has no unused legacy imports and the route diff contains only the wrapper. |
+| Mixed sync/preload timers and intervals | PowerSync provider polling runs every 2 seconds, the pending-sync flow polls every 500 ms, and route-ready UI uses timers. | Replace polling where listener-based status is available; remove duplicated provider/status polling; centralize pending-crud state. | No 500 ms or 2 second polling remains unless a specific testable requirement requires it. |
+| No bundle/cache measurements | The app has no bundle report or route-level performance baseline. | Add Next bundle analysis, route chunk size tracking, and Core Web Vitals recording for dashboard/list/detail/report routes. | CI records bundle and route budgets, and a baseline report is stored in the repo or release notes. |
+
+### P1 — High Impact
+
+| Issue | Evidence | Fix plan | Acceptance target |
+|---|---|---|---|
+| Duplicate dashboard prefetch opt-outs remain | Some dashboard action cards and recent-sales links still use `prefetch={false}` in [src/components/powersync/unified-dashboard.tsx](src/components/powersync/unified-dashboard.tsx). | Remove opt-outs for stable routes and confirm only Admin or high-cost dynamic routes remain opt-out. | All normal dashboard navigation routes prefetch through Next unless explicitly role-dependent. |
+| Team and Logs are server-only | Team and Logs are outside `tenant_data` and are not locally cached. | Decide whether to add server-backed local tables/streams for team/log data or keep these as explicit online-only screens with clear UI states. | Offline navigation either shows cached data or a specific offline-unavailable state; no silent failure. |
+| Admin routes are server-heavy | Admin pages query Supabase and list users/tenants/logs separately on the server. | Keep Admin online-first, move to paginated server queries, select only required columns, and add loading boundaries. | Admin list pages load in bounded pages and do not perform unbounded `select('*')` reads. |
+| Report routes read broad datasets | The offline report component fetches invoice, item, party, and expense data without explicit limits. | Add date-range/default limits, pagination or virtualized report rows, and indexed PowerSync SQLite queries. | Large business datasets render a bounded visible window and do not block the main thread. |
+| Sale creation performs duplicate local and remote paths | New sales can use local queued writes or API writes based on sync mode; behavior is split across the form, connector, and status UI. | Centralize create-sale enqueue/send policy and remove duplicate idempotency/session checks. | One code path owns one sale submission, and retries remain safe under network failures. |
+
+### P2 — Resource and UX Improvements
+
+| Issue | Evidence | Fix plan | Acceptance target |
+|---|---|---|---|
+| Large list rendering | Items, Parties, Sales, Expenses, and Party detail maps render complete query arrays. | Use pagination, cursor loading, or a virtualized list for high-volume records. | At least 500 visible records do not cause a measurable interaction stall. |
+| Repeated local data transformations | Dashboard and reports repeatedly filter/reduce the same arrays on every render. | Compute derived data in one memoized or query-level block and avoid recomputation across child rerenders. | React dev tooling shows no avoidable repeated full-array reductions on unrelated state changes. |
+| Broad Supabase projections | Several routes/actions use `select('*')` or return full audit/admin records. | Replace broad projections with explicit columns required by UI; hide sensitive fields not needed client-side. | No high-volume list route requires full-row JSON payloads. |
+| Supabase/PowerSync initialization duplication | Tenant resolution and offline tenant persistence call browser auth/Supabase independently in layout, shell, and provider. | Centralize tenant/session resolution and pass resolved tenant/auth state through a small context or hook. | One session lookup per dashboard boot; tenant changes invalidate only the tenant database/provider slice. |
+| Service Worker cache can become stale | Navigation responses are cache-first-on-fallback and the app shell/cache name is manually versioned. | Add cache-size limits, revalidation strategy, stale-assets cleanup, and a cache manifest for route/chunk dependencies. | A deployment invalidates old app-shell/chunks predictably; no stale Next route manifest is served. |
+| Missing performance budgets | No Lighthouse/Core Web Vitals or PowerSync timing instrumentation is currently documented. | Add LCP, INP, CLS, first database init, first sync, route cache hit, and offline navigation metrics. | P75 budgets are recorded for dashboard, list, detail, and report views in CI or analytics. |
+
+### Suggested Fix Order
+
+1. Remove Party legacy server implementation and remaining `prefetch={false}` occurrences.
+2. Replace fake route-progress counting with cache/route verification and reduce eager prefetch scope.
+3. Remove or centralize polling; add stream/listener tests.
+4. Add pagination and explicit Supabase projections for high-volume routes.
+5. Separate online-only Team/Logs/Admin behavior from the tenant offline dashboard.
+6. Add bundle and Core Web Vitals baselines, then optimize against measured budgets.
+7. Add offline entity-edit support if synced sales editing must work without a connection.

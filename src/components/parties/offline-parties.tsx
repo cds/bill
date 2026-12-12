@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { SyncBadge } from '@/components/powersync/sync-badge';
 import { OfflinePartyForm } from './offline-party-form';
 import { UserPlus } from 'lucide-react';
+import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 
 type OfflineParty = {
   id: string;
@@ -26,6 +27,7 @@ export function OfflineParties({
   tenantId: string;
   onSelectParty?: (partyId: string) => void;
 }) {
+  const isOfflineMode = useOfflineScreenMode();
   const [formOpen, setFormOpen] = useState(false);
 
   const parties = useQuery<OfflineParty>(
@@ -63,7 +65,9 @@ export function OfflineParties({
         <div>
           <h2 className="text-xl font-semibold">Parties</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Locally synced customers and suppliers · New records queue for online sync
+            {isOfflineMode
+              ? 'Offline customers and suppliers · New records queue until sync reconnects'
+              : 'Synced customers and suppliers · New records save and sync automatically'}
           </p>
         </div>
         <Button onClick={() => setFormOpen(true)} className="gap-1.5" size="sm">

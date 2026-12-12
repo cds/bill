@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowLeft, UserPlus, CloudUpload } from 'lucide-react';
+import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 
 export function OfflinePartyForm({
   tenantId,
@@ -20,6 +21,7 @@ export function OfflinePartyForm({
   onSaved?: (partyId: string) => void;
   onCancel?: () => void;
 }) {
+  const isOfflineMode = useOfflineScreenMode();
   const database = usePowerSyncOrNull();
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export function OfflinePartyForm({
         <CardHeader>
           <div className="flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
-            <CardTitle>Add New Party (Offline)</CardTitle>
+            <CardTitle>{isOfflineMode ? 'Add New Party (Offline)' : 'Add New Party'}</CardTitle>
           </div>
           <p className="text-xs text-muted-foreground">
             Saves directly to this device and automatically syncs to cloud upon reconnection.

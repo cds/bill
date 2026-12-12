@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 import {
   FileText,
   TrendingUp,
@@ -15,8 +15,6 @@ import {
   Receipt,
   ArrowLeft,
   Printer,
-  Calendar,
-  IndianRupee,
   AlertTriangle,
 } from 'lucide-react';
 
@@ -41,6 +39,34 @@ function getDateRange(filter: DateFilter) {
   return { start: '1970-01-01', end: '2099-12-31' };
 }
 
+function FilterPills({
+  dateFilter,
+  onChange,
+}: {
+  dateFilter: DateFilter;
+  onChange: (filter: DateFilter) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5 print:hidden">
+      {(['today', '7days', 'month', 'all'] as const).map((filter) => (
+        <Button
+          key={filter}
+          type="button"
+          size="sm"
+          variant={dateFilter === filter ? 'default' : 'outline'}
+          className="text-xs h-8 px-2.5"
+          onClick={() => onChange(filter)}
+        >
+          {filter === 'today' && 'Today'}
+          {filter === '7days' && 'Last 7 Days'}
+          {filter === 'month' && 'This Month'}
+          {filter === 'all' && 'All Time'}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 export function OfflineReports({
   tenantId,
   reportType = 'hub',
@@ -50,6 +76,7 @@ export function OfflineReports({
   reportType?: 'hub' | 'sales' | 'stock' | 'parties' | 'expenses';
   onNavigate?: (path: string) => void;
 }) {
+  const isOfflineMode = useOfflineScreenMode();
   const [dateFilter, setDateFilter] = useState<DateFilter>('month');
   const { start, end } = getDateRange(dateFilter);
 
@@ -148,27 +175,6 @@ export function OfflineReports({
     if (onNavigate) onNavigate(path);
   };
 
-  // Date filter pill component
-  const FilterPills = () => (
-    <div className="flex flex-wrap gap-1.5 print:hidden">
-      {(['today', '7days', 'month', 'all'] as const).map((filter) => (
-        <Button
-          key={filter}
-          type="button"
-          size="sm"
-          variant={dateFilter === filter ? 'default' : 'outline'}
-          className="text-xs h-8 px-2.5"
-          onClick={() => setDateFilter(filter)}
-        >
-          {filter === 'today' && 'Today'}
-          {filter === '7days' && 'Last 7 Days'}
-          {filter === 'month' && 'This Month'}
-          {filter === 'all' && 'All Time'}
-        </Button>
-      ))}
-    </div>
-  );
-
   // 1. HUB / OVERVIEW
   if (reportType === 'hub') {
     return (
@@ -178,7 +184,9 @@ export function OfflineReports({
             <FileText className="h-5 w-5" />
             <p className="text-xs font-semibold uppercase tracking-wider">Reports & Analytics</p>
           </div>
-          <h1 className="mt-1 text-2xl font-bold">Offline Reports Center</h1>
+          <h1 className="mt-1 text-2xl font-bold">
+            {isOfflineMode ? 'Offline Reports Center' : 'Reports Center'}
+          </h1>
           <p className="text-sm text-muted-foreground">
             Generate business intelligence and accounting statements directly from this device without internet.
           </p>
@@ -281,7 +289,7 @@ export function OfflineReports({
             <ArrowLeft className="mr-2 h-4 w-4" /> All Reports
           </button>
           <div className="flex items-center gap-2">
-            <FilterPills />
+            <FilterPills dateFilter={dateFilter} onChange={setDateFilter} />
             <Button size="sm" variant="outline" onClick={() => window.print()} className="gap-1.5 h-8">
               <Printer className="h-3.5 w-3.5" /> Print
             </Button>
@@ -584,7 +592,7 @@ export function OfflineReports({
           <ArrowLeft className="mr-2 h-4 w-4" /> All Reports
         </button>
         <div className="flex items-center gap-2">
-          <FilterPills />
+          <FilterPills dateFilter={dateFilter} onChange={setDateFilter} />
           <Button size="sm" variant="outline" onClick={() => window.print()} className="gap-1.5 h-8">
             <Printer className="h-3.5 w-3.5" /> Print
           </Button>

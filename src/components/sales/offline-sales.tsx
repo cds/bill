@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useQuery } from '@powersync/react';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { SyncBadge } from '@/components/powersync/sync-badge';
 import { OfflineInvoiceStatusList } from './offline-invoice-status';
+import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 
 type SyncedInvoice = {
   id: string;
@@ -28,6 +30,7 @@ export function OfflineSales({
   onSelectInvoice?: (invoiceId: string) => void;
   onNewSale?: () => void;
 }) {
+  const isOfflineMode = useOfflineScreenMode();
   const invoices = useQuery<SyncedInvoice>(
     `SELECT id, invoice_number, invoice_date, party_name, payment_type,
             total_amount, amount_paid, balance_due
@@ -50,7 +53,9 @@ export function OfflineSales({
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Sales</h1>
           <p className="text-sm text-muted-foreground">
-            Offline invoices and locally synced sales history
+            {isOfflineMode
+              ? 'Offline invoices and locally synced sales history'
+              : 'Synced sales history · New sales save and sync automatically'}
           </p>
         </div>
         {onNewSale ? (
@@ -58,12 +63,12 @@ export function OfflineSales({
             <Plus className="h-4 w-4" /> Add Sale
           </Button>
         ) : (
-          <a
+          <Link
             href="/sales/new"
             className="inline-flex items-center justify-center rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="h-4 w-4 mr-1.5" /> Add Sale
-          </a>
+          </Link>
         )}
       </div>
 
@@ -75,7 +80,9 @@ export function OfflineSales({
         <header>
           <h2 className="text-xl font-semibold">Sales history</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Locally synced sales · read-only while offline
+            {isOfflineMode
+              ? 'Locally synced sales · read-only while offline'
+              : 'Synced sales history'}
           </p>
         </header>
 

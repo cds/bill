@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OfflineItems } from '@/components/items/offline-items';
 import { OfflineParties } from '@/components/parties/offline-parties';
+import { setSyncMode } from '@/lib/powersync/sync-mode';
 
 const mockUseQuery = vi.hoisted(() => vi.fn());
 
@@ -21,6 +22,9 @@ describe('offline business views', () => {
       configurable: true,
       value: true,
     });
+    localStorage.clear();
+    setSyncMode('online');
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -53,7 +57,7 @@ describe('offline business views', () => {
 
     expect(container.textContent).toContain('Alphonso Mango');
     expect(container.textContent).toContain('Stock: 12 Kg');
-    expect(container.textContent).toContain('Locally synced catalog');
+    expect(container.textContent).toContain('Synced catalog');
     expect(mockUseQuery).toHaveBeenCalledWith(
       expect.stringContaining('FROM items'),
       ['tenant-a'],
@@ -87,7 +91,7 @@ describe('offline business views', () => {
 
     expect(container.textContent).toContain('Acme');
     expect(container.textContent).toContain('customer · 1234567890');
-    expect(container.textContent).toContain('Locally synced customers and suppliers');
+    expect(container.textContent).toContain('Synced customers and suppliers');
     expect(mockUseQuery).toHaveBeenCalledWith(
       expect.stringContaining('FROM parties'),
       ['tenant-a'],

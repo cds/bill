@@ -35,6 +35,12 @@ function getNetworkStatus() {
   return navigator.onLine;
 }
 
+export function useOfflineScreenMode() {
+  const syncMode = useSyncExternalStore(subscribeSyncMode, getSyncMode, () => 'online');
+  const isOnline = useSyncExternalStore(subscribeToNetwork, getNetworkStatus, () => true);
+  return syncMode === 'local' || !isOnline;
+}
+
 export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
   const router = useRouter();
   const streamStatus = useSyncStream({
@@ -111,6 +117,19 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
   );
 }
 
+export function DashboardScreenFrame({ tenantId, children }: { tenantId: string; children: ReactNode }) {
+  const isOfflineMode = useOfflineScreenMode();
+  return (
+    <div
+      data-offline-mode={isOfflineMode ? 'true' : 'false'}
+      className={isOfflineMode ? 'min-h-full bg-slate-100/70 transition-colors dark:bg-slate-900/40' : 'min-h-full'}
+    >
+      <DashboardScreenPreloader tenantId={tenantId} />
+      {children}
+    </div>
+  );
+}
+
 export function DashboardPowerSyncShell({
   initialTenantId,
   children,
@@ -121,10 +140,7 @@ export function DashboardPowerSyncShell({
   return (
     <DashboardTenantShell initialTenantId={initialTenantId}>
       {(tenantId) => (
-        <>
-          <DashboardScreenPreloader tenantId={tenantId} />
-          {children}
-        </>
+        <DashboardScreenFrame tenantId={tenantId}>{children}</DashboardScreenFrame>
       )}
     </DashboardTenantShell>
   );

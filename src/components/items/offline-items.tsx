@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { SyncBadge } from '@/components/powersync/sync-badge';
 import { OfflineItemForm } from './offline-item-form';
 import { PackagePlus } from 'lucide-react';
+import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 
 type OfflineItem = {
   id: string;
@@ -26,6 +27,7 @@ export function OfflineItems({
   tenantId: string;
   onSelectItem?: (itemId: string) => void;
 }) {
+  const isOfflineMode = useOfflineScreenMode();
   const [formOpen, setFormOpen] = useState(false);
 
   const items = useQuery<OfflineItem>(
@@ -63,7 +65,9 @@ export function OfflineItems({
         <div>
           <h2 className="text-xl font-semibold">Items Catalog</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Locally synced catalog · New products queue for online sync
+            {isOfflineMode
+              ? 'Offline catalog · New products queue until sync reconnects'
+              : 'Synced catalog · New products save and sync automatically'}
           </p>
         </div>
         <Button onClick={() => setFormOpen(true)} className="gap-1.5" size="sm">

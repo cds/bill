@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowLeft, PackagePlus, CloudUpload } from 'lucide-react';
+import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 
 const COMMON_UNITS = ['Pcs', 'kg', 'g', 'Ltr', 'ml', 'Box', 'Packet', 'Dozen', 'Bundle'];
 
@@ -21,6 +22,7 @@ export function OfflineItemForm({
   onSaved?: (itemId: string) => void;
   onCancel?: () => void;
 }) {
+  const isOfflineMode = useOfflineScreenMode();
   const database = usePowerSyncOrNull();
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -87,7 +89,7 @@ export function OfflineItemForm({
         <CardHeader>
           <div className="flex items-center gap-2">
             <PackagePlus className="h-5 w-5 text-primary" />
-            <CardTitle>Add New Product (Offline)</CardTitle>
+            <CardTitle>{isOfflineMode ? 'Add New Product (Offline)' : 'Add New Product'}</CardTitle>
           </div>
           <p className="text-xs text-muted-foreground">
             Saves to local database immediately so it can be added to new invoices right away.
