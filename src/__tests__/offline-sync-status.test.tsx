@@ -2,6 +2,7 @@
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OfflineSyncStatus } from '@/components/powersync/offline-sync-status';
 import { SupabasePowerSyncConnector } from '@/lib/powersync/connector';
@@ -74,6 +75,10 @@ describe('offline sync status & manual mode toggle', () => {
 
     setSyncMode('local');
     expect(getSyncMode()).toBe('local');
+  });
+
+  it('does not server-render the local-only message when the browser has not selected it', () => {
+    expect(renderToString(<OfflineSyncStatus />)).not.toContain('Local-only mode · sync paused');
   });
 
   it('shows a not-yet-synced state and disables sync while offline in online mode', async () => {

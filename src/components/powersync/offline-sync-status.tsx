@@ -35,7 +35,7 @@ export function OfflineSyncStatus() {
   const [requestError, setRequestError] = useState<string | null>(null);
 
   // ── Sync mode (online / local) ─────────────────────────────────────
-  const syncMode = useSyncExternalStore(subscribeSyncMode, getSyncMode, () => 'local');
+  const syncMode = useSyncExternalStore(subscribeSyncMode, getSyncMode, () => 'online');
   const [switching, setSwitching] = useState(false);
   const [pendingChanges, setPendingChanges] = useState(0);
   const [showConfirm, setShowConfirm] = useState(false);
