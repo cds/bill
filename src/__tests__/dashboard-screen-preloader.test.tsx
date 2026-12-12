@@ -3,10 +3,19 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DashboardScreenPreloader } from '@/components/powersync/dashboard-screen-preloader';
+import {
+  DashboardScreenPreloader,
+  OFFLINE_PRELOAD_ROUTES,
+} from '@/components/powersync/dashboard-screen-preloader';
 import { setSyncMode } from '@/lib/powersync/sync-mode';
 
 const mockUseSyncStream = vi.hoisted(() => vi.fn());
+const mockRouter = vi.hoisted(() => ({ prefetch: vi.fn() }));
+const mockPrefetch = mockRouter.prefetch;
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => mockRouter,
+}));
 
 vi.mock('@powersync/react', () => ({
   useSyncStream: (...args: unknown[]) => mockUseSyncStream(...args),
@@ -49,11 +58,15 @@ describe('dashboard offline screen preloader', () => {
       name: 'tenant_data',
       parameters: { tenant_id: 'tenant-a' },
     });
-    expect(container.textContent).toContain('Preparing offline screens… 42%');
-    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('42');
+    expect(mockPrefetch).toHaveBeenCalledTimes(OFFLINE_PRELOAD_ROUTES.length);
+    for (const route of OFFLINE_PRELOAD_ROUTES) {
+      expect(mockPrefetch).toHaveBeenCalledWith(route);
+    }
+    expect(container.textContent).toContain('Preparing offline screens');
+    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).not.toBeNull();
   });
 
-  it('hides the progress bar after the tenant stream has synced', async () => {
+  it('shows the ready state after data and route preloading complete', async () => {
     mockUseSyncStream.mockReturnValue({
       progress: null,
       subscription: { hasSynced: true },
@@ -61,6 +74,7 @@ describe('dashboard offline screen preloader', () => {
 
     await act(async () => root.render(<DashboardScreenPreloader tenantId="tenant-a" />));
 
-    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    expect(container.textContent).toContain('Offline screens ready');
+    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
   });
 });

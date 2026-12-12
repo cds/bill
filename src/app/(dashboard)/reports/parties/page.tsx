@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
+import { headers } from 'next/headers';
+import { OfflineReportsScreen } from '@/components/reports/offline-reports-screen';
 import { createClient } from '@/lib/supabase/server';
-import { getActiveTenantId } from '@/lib/supabase/tenant-context';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { DateRangeFilter } from '@/components/reports/date-range-filter';
@@ -16,13 +17,18 @@ export default async function PartyStatementPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  await searchParams;
+  const requestHeaders = await headers();
+  const tenantId = requestHeaders.get('x-tenant-id');
+
+  return <OfflineReportsScreen initialTenantId={tenantId} reportType="parties" />;
+
   const params = await searchParams;
-  const start = typeof params.start === 'string' ? params.start : undefined;
-  const end = typeof params.end === 'string' ? params.end : undefined;
+  const start: string = String(params.start ?? '');
+  const end: string = String(params.end ?? '');
   const party_id = typeof params.party_id === 'string' ? params.party_id : undefined;
 
   const supabase = await createClient();
-  const tenantId = await getActiveTenantId();
 
   // Fetch all parties for the dropdown
   const { data: parties } = await supabase

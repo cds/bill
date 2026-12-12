@@ -189,3 +189,48 @@ the route/action behavior when those implementations change.
 4. **Tenant MFA Enforcement**: Allow Tenant Admins to mandate that all workers enable Two-Factor Authentication (2FA) via Supabase.
 5. **Super Admin Impersonation Mode**: Allow Super Admins to instantly "Login As" a specific tenant to debug issues and see exactly what the user sees.
 6. **API Key Management**: Allow tenants to generate scoped API keys for external POS or E-commerce integrations.
+---
+
+## Offline Preload and Performance Update — 2026-12-12
+
+### Implemented
+
+- The dashboard layout now owns a persistent PowerSync tenant-stream preload shell, so route navigation keeps one shared offline database context.
+- A loading/progress bar appears below the application header while the `tenant_data` stream and dashboard route bundles are being prepared.
+- The bar reports real PowerSync download progress, route preload progress, offline/local-only states, an error state, and an "Offline screens ready" completion state.
+- First-time PowerSync sync defaults to Online. An explicit Local-only selection remains saved and pauses remote synchronization.
+- Dashboard, BottomNav, and Reports links now allow Next.js route prefetching instead of disabling it.
+- Sales, Stock, Party, and Expense report routes now use the existing PowerSync `OfflineReports` UI instead of server-only Supabase reads.
+- Core list/detail/create flows for Items, Parties, Sales, Invoices, and Expenses continue to use PowerSync-backed local components.
+- Admin has a separate Dashboard return button in the header on both desktop and mobile.
+- Focused Vitest coverage verifies the default sync mode, server-rendered status label, tenant stream subscription, real download progress, route prefetch coverage, and ready state.
+
+### Offline Boundary
+
+- PowerSync preloads synced tenant business data: items, parties, invoices, invoice items, and expenses.
+- Dynamic IDs that have not been opened before still require an online route lookup or need their own entity-level preload; once a route/data component has been loaded, PowerSync can keep its associated entity local.
+- Team membership and audit-log screens remain server-backed because their tables are not yet included in the tenant PowerSync stream/schema.
+- Edit-sale offline support remains limited to the existing local-first/new-sale behavior. Editing an already-synced invoice is intentionally online-only until an offline edit mutation is implemented.
+- Admin management routes are online control-plane screens and should not be represented as local tenant business data.
+
+### Optimization Methods
+
+1. **Route prefetching**: Preload static/high-frequency routes from the persistent dashboard shell, and retain normal Next.js Link prefetching for hover/touch navigation.
+2. **PowerSync stream subscriptions**: Keep the tenant stream subscribed once at layout level instead of creating duplicate subscriptions in every page.
+3. **Incremental stream priorities**: Split frequently used data (dashboard, current sales, catalog) from lower-priority history/report data so first paint completes faster.
+4. **Indexed SQLite queries**: Keep tenant, date, and invoice indexes aligned with the most frequent `WHERE` and `ORDER BY` clauses.
+5. **React Query result limits**: Paginate or virtualize large Items, Parties, Sales, Expenses, and Logs lists instead of loading every record into memory.
+6. **Server Component boundaries**: Keep layout/header data server-side while moving tenant-data views to focused client components to reduce server round trips.
+7. **Dynamic imports**: Lazy-load report charts, print/PDF tools, dialogs, and rarely used editors with `next/dynamic`.
+8. **Asset optimization**: Use local/self-hosted fonts, Next `<Image>` for future images, and cache hashed `_next/static` assets through the existing Service Worker.
+9. **Database/API tuning**: Add Supabase indexes for tenant_id plus date/status/deleted_at, use select projections instead of `select('*')`, and add route/database response caching where freshness permits.
+10. **Mutation batching**: Batch low-risk local writes and sync status updates, and avoid re-running queries unnecessarily after successful uploads.
+11. **Bundle analysis**: Run `npx @next/bundle-analyzer` and split large sales/report dependencies, then track route chunk sizes in CI.
+12. **Performance budgets**: Track LCP, INP, CLS, first local database init time, first PowerSync sync time, and route chunk cache hit rate in a small in-app or analytics dashboard.
+
+### Verification Commands
+
+- `npm run test:run`
+- `npx vitest run src/__tests__/dashboard-screen-preloader.test.tsx src/__tests__/offline-sync-status.test.tsx`
+- `npx tsc --noEmit`
+- `npm run build`

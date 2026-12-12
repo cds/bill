@@ -64,7 +64,7 @@ export function AppHeader({
       <div className="flex items-center justify-between h-14 px-4 sm:px-6">
         <div className="flex items-center">
           {/* Logo / Brand */}
-          <Link href="/" prefetch={false} className="flex items-center gap-2 mr-4">
+          <Link href="/" className="flex items-center gap-2 mr-4">
             <div className="rounded-lg bg-primary p-1.5">
               <Package className="h-5 w-5 text-primary-foreground" />
             </div>
@@ -99,7 +99,6 @@ export function AppHeader({
                 <Link
                   key={item.href}
                   href={item.href}
-                  prefetch={false}
                   className={cn(
                     'flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors',
                     isActive
