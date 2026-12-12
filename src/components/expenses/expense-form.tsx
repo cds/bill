@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 import { useRouter } from 'next/navigation';
 import {
   Dialog,
@@ -45,6 +46,7 @@ interface ExpenseFormProps {
 
 export function ExpenseForm({ open, onOpenChange, expense, tenantId }: ExpenseFormProps) {
   const router = useRouter();
+  const isOfflineMode = useOfflineScreenMode();
   const database = usePowerSyncOrNull();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +134,11 @@ export function ExpenseForm({ open, onOpenChange, expense, tenantId }: ExpenseFo
         <DialogHeader>
           <DialogTitle>{expense ? 'Edit Expense' : 'Add Expense'}</DialogTitle>
           <DialogDescription>
-            {expense ? 'Update this expense and record why it changed.' : 'Enter the details of your new expense.'}
+            {expense
+              ? 'Update this expense and record why it changed.'
+              : isOfflineMode
+                ? 'The expense will be saved locally and queued until sync resumes.'
+                : 'Enter the details of your new expense.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4 pt-4">
@@ -222,7 +228,13 @@ export function ExpenseForm({ open, onOpenChange, expense, tenantId }: ExpenseFo
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Saving...' : expense ? 'Update Expense' : 'Save Expense'}
+              {isSubmitting
+                ? 'Saving...'
+                : expense
+                  ? 'Update Expense'
+                  : isOfflineMode
+                    ? 'Save Expense Locally'
+                    : 'Save Expense'}
             </Button>
           </DialogFooter>
         </form>

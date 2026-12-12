@@ -119,10 +119,18 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
 
 export function DashboardScreenFrame({ tenantId, children }: { tenantId: string; children: ReactNode }) {
   const isOfflineMode = useOfflineScreenMode();
+
+  useEffect(() => {
+    document.body.dataset.offlineMode = isOfflineMode ? 'true' : 'false';
+    return () => {
+      delete document.body.dataset.offlineMode;
+    };
+  }, [isOfflineMode]);
+
   return (
     <div
       data-offline-mode={isOfflineMode ? 'true' : 'false'}
-      className={isOfflineMode ? 'min-h-full bg-slate-100/70 transition-colors dark:bg-slate-900/40' : 'min-h-full'}
+      className={isOfflineMode ? 'min-h-full bg-slate-100 text-slate-900 transition-colors dark:bg-slate-900/60 dark:text-slate-100' : 'min-h-full'}
     >
       <DashboardScreenPreloader tenantId={tenantId} />
       {children}

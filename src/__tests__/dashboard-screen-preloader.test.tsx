@@ -100,12 +100,14 @@ describe('dashboard offline screen preloader', () => {
       root.render(<DashboardScreenFrame tenantId="tenant-a"><p>Screen</p></DashboardScreenFrame>);
     });
     expect(container.querySelector('[data-offline-mode]')?.getAttribute('data-offline-mode')).toBe('false');
+    expect(document.body.dataset.offlineMode).toBe('false');
 
     setSyncMode('local');
     await act(async () => {
       root.render(<DashboardScreenFrame tenantId="tenant-a"><p>Screen</p></DashboardScreenFrame>);
     });
     expect(container.querySelector('[data-offline-mode]')?.getAttribute('data-offline-mode')).toBe('true');
+    expect(document.body.dataset.offlineMode).toBe('true');
   });
 
   it('shows the ready state after data and route preloading complete', async () => {

@@ -82,7 +82,9 @@ export function OfflinePartyForm({
             <CardTitle>{isOfflineMode ? 'Add New Party (Offline)' : 'Add New Party'}</CardTitle>
           </div>
           <p className="text-xs text-muted-foreground">
-            Saves directly to this device and automatically syncs to cloud upon reconnection.
+            {isOfflineMode
+              ? 'Saves to this device and syncs when cloud connectivity returns.'
+              : 'Adds the party to the catalog and syncs it with the cloud.'}
           </p>
         </CardHeader>
         <CardContent>
@@ -157,7 +159,7 @@ export function OfflinePartyForm({
               </Button>
               <Button type="submit" disabled={loading} className="gap-2">
                 <CloudUpload className="h-4 w-4" />
-                {loading ? 'Saving...' : 'Save Party Locally'}
+                {loading ? 'Saving...' : isOfflineMode ? 'Save Party Locally' : 'Save Party'}
               </Button>
             </div>
           </form>

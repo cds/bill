@@ -92,7 +92,9 @@ export function OfflineItemForm({
             <CardTitle>{isOfflineMode ? 'Add New Product (Offline)' : 'Add New Product'}</CardTitle>
           </div>
           <p className="text-xs text-muted-foreground">
-            Saves to local database immediately so it can be added to new invoices right away.
+            {isOfflineMode
+              ? 'Saves to this device immediately; queued for sync when reconnecting.'
+              : 'Adds the product to the catalog and syncs it with the cloud.'}
           </p>
         </CardHeader>
         <CardContent>
@@ -203,7 +205,7 @@ export function OfflineItemForm({
               </Button>
               <Button type="submit" disabled={loading} className="gap-2">
                 <CloudUpload className="h-4 w-4" />
-                {loading ? 'Saving...' : 'Save Product Locally'}
+                {loading ? 'Saving...' : isOfflineMode ? 'Save Product Locally' : 'Save Product'}
               </Button>
             </div>
           </form>

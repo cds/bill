@@ -210,6 +210,7 @@ the route/action behavior when those implementations change.
 - Online and network-connected screens no longer show `"(Offline)"` in Product, Party, or other standard form titles.
 - Explicit Local-only mode and disconnected browser state both use the offline-mode UI treatment.
 - Dashboard screens receive a subtle grey `offline-mode` frame only in Local-only or network-offline state; Online mode remains standard in color.
+- Offline mode also greys Cards, tables, form inputs, Dialog and Sheet surfaces, plus the modal overlay; print styles restore transparent/white report output.
 - Screen copy distinguishes synced/local-first behavior from actual sync or network mode, including Items, Parties, Sales, and Reports.
 - Tests cover Online mode, Local-only mode, network-offline mode, and the `data-offline-mode` frame state.
 
