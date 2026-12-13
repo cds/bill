@@ -133,6 +133,12 @@ describe('offline detail views', () => {
       expect(container.textContent).toContain('2:35 PM');
       expect(container.textContent).toContain('Offline invoice');
       expect(container.textContent).toContain('Pending Sync');
+      const localQuery = mockUseQuery.mock.calls.find(([sql]) =>
+        String(sql).includes('FROM local_offline_invoices i'),
+      );
+      expect(localQuery?.[0]).toContain('FROM offline_invoice_receipts');
+      expect(localQuery?.[0]).toContain('FROM offline_invoices i');
+      expect(localQuery?.[1]).toEqual(['tenant-1', 'tenant-1', 'local-invoice', 'local-invoice']);
     });
 
     it('shows local query errors instead of reporting an invoice as missing', async () => {

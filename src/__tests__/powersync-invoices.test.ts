@@ -85,7 +85,7 @@ describe('PowerSync offline invoices', () => {
     await expect(saveInvoiceLocally(database, TENANT_ID, invoice)).resolves.toBe(INVOICE_ID);
 
     expect(database.writeTransaction).toHaveBeenCalledOnce();
-    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledTimes(3);
     expect(execute.mock.calls[0][0]).toContain('INSERT INTO offline_invoices');
     expect(execute.mock.calls[0][1]).toEqual([
       INVOICE_ID,
@@ -102,7 +102,9 @@ describe('PowerSync offline invoices', () => {
       invoice.estimated_total,
       expect.any(String),
     ]);
-    expect(execute.mock.calls[1][0]).toContain("VALUES (?, ?, 'pending'");
+    expect(execute.mock.calls[1][0]).toContain('INSERT INTO offline_invoice_receipts');
+    expect(execute.mock.calls[1][1]).toEqual(execute.mock.calls[0][1]);
+    expect(execute.mock.calls[2][0]).toContain("VALUES (?, ?, 'pending'");
   });
 
   it('uploads through the server and stores the official invoice number after acceptance', async () => {

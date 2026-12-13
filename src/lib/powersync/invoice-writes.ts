@@ -44,6 +44,19 @@ export type OfflineInvoiceStatusRow = {
   updated_at: string;
 };
 
+export const OFFLINE_INVOICE_SOURCE_CTE = `
+  WITH local_offline_invoices AS (
+    SELECT * FROM offline_invoice_receipts WHERE tenant_id = ?
+    UNION ALL
+    SELECT i.* FROM offline_invoices i
+    WHERE i.tenant_id = ?
+      AND NOT EXISTS (
+        SELECT 1 FROM offline_invoice_receipts r
+        WHERE r.id = i.id AND r.tenant_id = i.tenant_id
+      )
+  )
+`;
+
 export async function saveInvoiceLocally(
   database: CommonPowerSyncDatabase,
   tenantId: string,
@@ -61,6 +74,27 @@ export async function saveInvoiceLocally(
   await database.writeTransaction(async (transaction) => {
     await transaction.execute(
       `INSERT INTO offline_invoices
+        (id, tenant_id, invoice_date, invoice_time, party_id, party_name, payment_type, payment_method,
+         amount_paid, notes, items, estimated_total, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        tenantId,
+        invoice.invoice_date,
+        invoice.invoice_time ?? now.slice(11, 16),
+        invoice.party_id,
+        invoice.party_name,
+        invoice.payment_type,
+        invoice.payment_method,
+        invoice.amount_paid,
+        invoice.notes,
+        JSON.stringify(invoice.items),
+        invoice.estimated_total,
+        now,
+      ],
+    );
+    await transaction.execute(
+      `INSERT INTO offline_invoice_receipts
         (id, tenant_id, invoice_date, invoice_time, party_id, party_name, payment_type, payment_method,
          amount_paid, notes, items, estimated_total, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

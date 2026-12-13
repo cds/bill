@@ -139,7 +139,7 @@ describe('offline service worker shell', () => {
 
     await expect(runInstall(harness.listeners)).rejects.toThrow('offline entry unavailable');
 
-    expect(harness.caches.delete).toHaveBeenCalledWith('bill-app-shell-v7');
+    expect(harness.caches.delete).toHaveBeenCalledWith('bill-app-shell-v8');
     expect(harness.entries.size).toBe(0);
   });
 

@@ -59,10 +59,12 @@ describe('offline invoice sync status visibility', () => {
     expect(container.textContent).toContain('Current user is not a member of this tenant');
     expect(container.textContent).toContain('Retry sync');
     const [sql, parameters] = mockUseQuery.mock.calls[0];
+    expect(sql).toContain('FROM offline_invoice_receipts');
     expect(sql).toContain('FROM offline_invoices i');
+    expect(sql).toContain('FROM local_offline_invoices i');
     expect(sql).toContain('LEFT JOIN invoice_sync_status');
     expect(sql).toContain('WHERE i.tenant_id = ?');
-    expect(parameters).toEqual(['tenant-a']);
+    expect(parameters).toEqual(['tenant-a', 'tenant-a']);
   });
 
   it('keeps offline invoices visible as pending when sync metadata is absent', async () => {
@@ -97,9 +99,10 @@ describe('offline invoice sync status visibility', () => {
     expect(container.textContent).toContain('Local customer');
     expect(container.textContent).toContain('Pending Sync');
     const [sql, parameters] = mockUseQuery.mock.calls[0];
+    expect(sql).toContain('FROM offline_invoice_receipts');
     expect(sql).toContain('FROM offline_invoices i');
     expect(sql).toContain('LEFT JOIN invoice_sync_status');
     expect(sql).toContain("COALESCE(NULLIF(s.status, ''), 'pending')");
-    expect(parameters).toEqual(['tenant-a']);
+    expect(parameters).toEqual(['tenant-a', 'tenant-a']);
   });
 });

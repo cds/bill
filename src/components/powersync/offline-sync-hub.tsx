@@ -6,7 +6,11 @@ import { useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SyncBadge } from '@/components/powersync/sync-badge';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
-import { retryOfflineInvoice, type OfflineInvoiceRow } from '@/lib/powersync/invoice-writes';
+import {
+  OFFLINE_INVOICE_SOURCE_CTE,
+  retryOfflineInvoice,
+  type OfflineInvoiceRow,
+} from '@/lib/powersync/invoice-writes';
 import { setExpenseSyncStatus } from '@/lib/powersync/expense-writes';
 import { setItemSyncStatus } from '@/lib/powersync/item-writes';
 import { setPartySyncStatus } from '@/lib/powersync/party-writes';
@@ -43,12 +47,13 @@ type InvoiceMismatchRow = {
 };
 
 const ENTRY_QUERY = `
+  ${OFFLINE_INVOICE_SOURCE_CTE}
   SELECT 'invoice' AS record_type, i.id AS record_id, i.party_name AS title,
          COALESCE(NULLIF(s.status, ''), 'pending') AS status, s.error AS error, i.created_at AS created_at,
          i.estimated_total AS amount, s.server_invoice_number AS official_number,
          i.id AS operation_id, 1 AS local_queue, COALESCE(s.server_invoice_id, i.id) AS detail_id,
          i.invoice_date, i.invoice_time
-  FROM offline_invoices i
+  FROM local_offline_invoices i
   LEFT JOIN invoice_sync_status s ON s.id = i.id AND s.tenant_id = i.tenant_id
   WHERE i.tenant_id = ?
   UNION ALL
@@ -116,7 +121,10 @@ export function OfflineSyncHub({ tenantId }: { tenantId: string }) {
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
-  const query = useQuery<OfflineSyncEntry>(ENTRY_QUERY, Array(8).fill(tenantId));
+  const query = useQuery<OfflineSyncEntry>(
+    ENTRY_QUERY,
+    [tenantId, tenantId, ...Array(7).fill(tenantId)],
+  );
   const archived = useQuery<{ record_type: string; record_id: string }>(
     'SELECT record_type, record_id FROM offline_record_archive WHERE tenant_id = ?',
     [tenantId],

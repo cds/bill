@@ -151,6 +151,24 @@ const offline_invoices = Table.createInsertOnly(
   { indexes: { by_tenant: ['tenant_id'] } },
 );
 
+const offline_invoice_receipts = Table.createLocalOnly(
+  {
+    tenant_id: column.text,
+    invoice_date: column.text,
+    invoice_time: column.text,
+    party_id: column.text,
+    party_name: column.text,
+    payment_type: column.text,
+    payment_method: column.text,
+    amount_paid: column.real,
+    notes: column.text,
+    items: column.text,
+    estimated_total: column.real,
+    created_at: column.text,
+  },
+  { indexes: { by_tenant: ['tenant_id'] } },
+);
+
 const invoice_sync_status = Table.createLocalOnly(
   {
     tenant_id: column.text,
@@ -235,6 +253,7 @@ export const powerSyncSchema = new Schema({
   expenses,
   expense_sync_status,
   offline_invoices,
+  offline_invoice_receipts,
   invoice_sync_status,
   offline_parties,
   party_sync_status,

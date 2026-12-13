@@ -11,6 +11,7 @@ import { SyncBadge } from '@/components/powersync/sync-badge';
 import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 import {
   retryOfflineInvoice,
+  OFFLINE_INVOICE_SOURCE_CTE,
   type OfflineInvoiceRow,
   type OfflineInvoiceStatus,
 } from '@/lib/powersync/invoice-writes';
@@ -53,16 +54,17 @@ export function OfflineSales({
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
   const offlineInvoices = useQuery<OfflineSalesQueueRow>(
-    `SELECT i.id, i.tenant_id, i.invoice_date, i.invoice_time, i.party_id, i.party_name,
+    `${OFFLINE_INVOICE_SOURCE_CTE}
+     SELECT i.id, i.tenant_id, i.invoice_date, i.invoice_time, i.party_id, i.party_name,
             i.payment_type, i.payment_method, i.amount_paid, i.notes, i.items,
             i.estimated_total, i.created_at,
             COALESCE(NULLIF(s.status, ''), 'pending') AS sync_status, s.error AS sync_error,
             s.server_invoice_id, s.server_invoice_number
-     FROM offline_invoices i
+     FROM local_offline_invoices i
      LEFT JOIN invoice_sync_status s ON s.id = i.id AND s.tenant_id = i.tenant_id
      WHERE i.tenant_id = ?
      ORDER BY i.invoice_date DESC, i.created_at DESC`,
-    [tenantId],
+    [tenantId, tenantId],
   );
   const invoices = useQuery<SalesHistoryInvoice>(
     `SELECT id, invoice_number, invoice_date, created_at, party_name, payment_type,

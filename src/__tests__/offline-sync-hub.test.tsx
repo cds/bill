@@ -68,11 +68,13 @@ describe('offline sync hub sales queue', () => {
     expect(container.textContent).toContain('9:00 AM');
 
     const [sql, parameters] = mockUseQuery.mock.calls[0];
+    expect(sql).toContain('FROM offline_invoice_receipts');
     expect(sql).toContain('FROM offline_invoices i');
+    expect(sql).toContain('FROM local_offline_invoices i');
     expect(sql).toContain('LEFT JOIN invoice_sync_status');
     expect(sql).toContain("COALESCE(NULLIF(s.status, ''), 'pending')");
     expect(sql).toContain('i.invoice_time');
-    expect(parameters).toEqual(Array(8).fill('tenant-a'));
+    expect(parameters).toEqual(Array(9).fill('tenant-a'));
   });
 
   it('does not hide pending invoices if a stale archive marker exists', async () => {

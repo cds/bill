@@ -10,6 +10,7 @@ import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { SyncBadge } from '@/components/powersync/sync-badge';
 import type { NewOfflineInvoiceItem } from '@/lib/powersync/invoice-writes';
+import { OFFLINE_INVOICE_SOURCE_CTE } from '@/lib/powersync/invoice-writes';
 
 type SyncedInvoice = {
   id: string;
@@ -148,12 +149,13 @@ export function OfflineInvoiceDetail({
   );
 
   const localInvoiceQuery = useQuery<LocalOfflineInvoice>(
-    `SELECT i.*, s.status AS sync_status, s.error AS sync_error,
+    `${OFFLINE_INVOICE_SOURCE_CTE}
+     SELECT i.*, s.status AS sync_status, s.error AS sync_error,
             s.server_invoice_number, s.server_invoice_id
-     FROM offline_invoices i
-     LEFT JOIN invoice_sync_status s ON s.id = i.id
-     WHERE (i.id = ? OR s.server_invoice_id = ?) AND i.tenant_id = ?`,
-    [invoiceId, invoiceId, tenantId],
+     FROM local_offline_invoices i
+     LEFT JOIN invoice_sync_status s ON s.id = i.id AND s.tenant_id = i.tenant_id
+     WHERE i.id = ? OR s.server_invoice_id = ?`,
+    [tenantId, tenantId, invoiceId, invoiceId],
   );
 
   const syncedInvoice = syncedInvoiceQuery.data[0];

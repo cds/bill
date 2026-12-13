@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { DashboardTenantShell } from './dashboard-tenant-shell';
 import { getSyncMode, subscribeSyncMode } from '@/lib/powersync/sync-mode';
 
-const OFFLINE_CACHE_NAME = 'bill-app-shell-v7';
+const OFFLINE_CACHE_NAME = 'bill-app-shell-v8';
 
 const OFFLINE_PRIORITY_ROUTES = [
   '/',
