@@ -1,0 +1,73 @@
+// @vitest-environment jsdom
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OfflineSyncHub } from '@/components/powersync/offline-sync-hub';
+
+const { mockUseQuery, mockDatabase } = vi.hoisted(() => ({
+  mockUseQuery: vi.fn(),
+  mockDatabase: {
+    execute: vi.fn(),
+    getOptional: vi.fn(),
+  },
+}));
+
+vi.mock('@powersync/react', () => ({
+  useQuery: (...args: unknown[]) => mockUseQuery(...args),
+  usePowerSync: () => mockDatabase,
+}));
+
+describe('offline sync hub sales queue', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    mockUseQuery.mockImplementation((sql: string) => {
+      if (sql.includes("SELECT 'invoice' AS record_type")) {
+        return {
+          data: [{
+            record_type: 'invoice',
+            record_id: 'local-invoice',
+            title: 'Local customer',
+            status: 'pending',
+            error: null,
+            created_at: '2026-11-10T09:00:00.000Z',
+            amount: 25,
+            official_number: null,
+            operation_id: 'local-invoice',
+            local_queue: 1,
+            detail_id: 'local-invoice',
+          }],
+          isLoading: false,
+          error: null,
+        };
+      }
+
+      return { data: [], isLoading: false, error: null };
+    });
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it('includes local offline invoices in the pending sync group', async () => {
+    await act(async () => root.render(<OfflineSyncHub tenantId="tenant-a" />));
+
+    expect(container.textContent).toContain('Pending · 1');
+    expect(container.textContent).toContain('Local customer');
+    expect(container.textContent).toContain('Sale');
+
+    const [sql, parameters] = mockUseQuery.mock.calls[0];
+    expect(sql).toContain('FROM offline_invoices i');
+    expect(sql).toContain('LEFT JOIN invoice_sync_status');
+    expect(sql).toContain("COALESCE(s.status, 'pending')");
+    expect(parameters).toEqual(Array(8).fill('tenant-a'));
+  });
+});

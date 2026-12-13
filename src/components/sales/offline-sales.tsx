@@ -1,25 +1,40 @@
 'use client';
 
 import Link from 'next/link';
-import { useQuery } from '@powersync/react';
+import { useState } from 'react';
+import { usePowerSyncOrNull, useQuery } from '@powersync/react';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { SyncBadge } from '@/components/powersync/sync-badge';
-import { OfflineInvoiceStatusList } from './offline-invoice-status';
 import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
+import {
+  retryOfflineInvoice,
+  type OfflineInvoiceRow,
+  type OfflineInvoiceStatus,
+} from '@/lib/powersync/invoice-writes';
 
-type SyncedInvoice = {
+type SalesHistoryInvoice = {
   id: string;
-  invoice_number: number;
   invoice_date: string;
   party_name: string;
-  payment_type: string;
   total_amount: number;
   amount_paid: number;
   balance_due: number;
+  invoice_number: number | null;
   created_from_offline: boolean | number | null;
+  sync_status: OfflineInvoiceStatus | 'synced';
+  sync_error: string | null;
+  is_local: boolean;
+  server_invoice_id: string | null;
+};
+
+type OfflineSalesQueueRow = OfflineInvoiceRow & {
+  sync_status: OfflineInvoiceStatus;
+  sync_error: string | null;
+  server_invoice_id: string | null;
+  server_invoice_number: number | null;
 };
 
 export function OfflineSales({
@@ -32,9 +47,26 @@ export function OfflineSales({
   onNewSale?: () => void;
 }) {
   const isOfflineMode = useOfflineScreenMode();
-  const invoices = useQuery<SyncedInvoice>(
+  const database = usePowerSyncOrNull();
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [retryError, setRetryError] = useState<string | null>(null);
+  const offlineInvoices = useQuery<OfflineSalesQueueRow>(
+    `SELECT i.id, i.tenant_id, i.invoice_date, i.party_id, i.party_name,
+            i.payment_type, i.payment_method, i.amount_paid, i.notes, i.items,
+            i.estimated_total, i.created_at,
+            COALESCE(s.status, 'pending') AS sync_status, s.error AS sync_error,
+            s.server_invoice_id, s.server_invoice_number
+     FROM offline_invoices i
+     LEFT JOIN invoice_sync_status s ON s.id = i.id AND s.tenant_id = i.tenant_id
+     WHERE i.tenant_id = ?
+     ORDER BY i.invoice_date DESC, i.created_at DESC`,
+    [tenantId],
+  );
+  const invoices = useQuery<SalesHistoryInvoice>(
     `SELECT id, invoice_number, invoice_date, party_name, payment_type,
-            total_amount, amount_paid, balance_due, created_from_offline
+            total_amount, amount_paid, balance_due, created_from_offline,
+            'synced' AS sync_status, NULL AS sync_error, 0 AS is_local,
+            NULL AS server_invoice_id
      FROM invoices
      WHERE tenant_id = ? AND deleted_at IS NULL
      ORDER BY invoice_date DESC, invoice_number DESC
@@ -47,6 +79,52 @@ export function OfflineSales({
       }],
     },
   );
+  const localRows: SalesHistoryInvoice[] = offlineInvoices.data.map((invoice) => ({
+    id: invoice.id,
+    invoice_number: invoice.server_invoice_number,
+    invoice_date: invoice.invoice_date,
+    party_name: invoice.party_name,
+    total_amount: invoice.estimated_total,
+    amount_paid: invoice.amount_paid,
+    balance_due: Math.max(0, invoice.estimated_total - invoice.amount_paid),
+    created_from_offline: true,
+    sync_status: invoice.sync_status,
+    sync_error: invoice.sync_error,
+    is_local: true,
+    server_invoice_id: invoice.server_invoice_id,
+  }));
+  const syncedLocalInvoiceIds = new Set(
+    localRows.flatMap((invoice) => invoice.server_invoice_id ? [invoice.server_invoice_id] : []),
+  );
+  const historyRows = [
+    ...localRows,
+    ...invoices.data.filter((invoice) => !syncedLocalInvoiceIds.has(invoice.id)),
+  ].sort((a, b) =>
+    b.invoice_date.localeCompare(a.invoice_date),
+  );
+
+  const handleRetry = async (invoiceId: string) => {
+    if (!database) {
+      setRetryError('The local invoice database is unavailable. Reopen this page to retry.');
+      return;
+    }
+
+    const invoice = offlineInvoices.data.find((entry) => entry.id === invoiceId);
+    if (!invoice) {
+      setRetryError('The saved offline invoice is no longer available on this device.');
+      return;
+    }
+
+    setRetryingId(invoice.id);
+    setRetryError(null);
+    try {
+      await retryOfflineInvoice(database, invoice);
+    } catch (error) {
+      setRetryError(error instanceof Error ? error.message : 'Invoice retry failed.');
+    } finally {
+      setRetryingId(null);
+    }
+  };
 
   return (
     <section className="space-y-6">
@@ -73,10 +151,6 @@ export function OfflineSales({
         )}
       </div>
 
-      {/* Locally saved offline invoices with their sync status */}
-      <OfflineInvoiceStatusList tenantId={tenantId} />
-
-      {/* Synced sales history pulled from the server */}
       <div className="space-y-4">
         <header>
           <h2 className="text-xl font-semibold">Sales history</h2>
@@ -87,23 +161,24 @@ export function OfflineSales({
           </p>
         </header>
 
-        {invoices.error ? (
+        {offlineInvoices.error || invoices.error ? (
           <p role="alert" className="text-sm text-destructive">
-            Could not read locally synced sales: {invoices.error.message}
+            Could not read local sales: {offlineInvoices.error?.message ?? invoices.error?.message}
           </p>
         ) : null}
-        {invoices.isLoading ? (
+        {retryError ? <p role="alert" className="text-sm text-destructive">{retryError}</p> : null}
+        {offlineInvoices.isLoading || invoices.isLoading ? (
           <p role="status">Loading local sales…</p>
         ) : null}
-        {!invoices.isLoading && !invoices.error && invoices.data.length === 0 ? (
+        {!offlineInvoices.isLoading && !invoices.isLoading && !offlineInvoices.error && !invoices.error && historyRows.length === 0 ? (
           <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">
             No synced sales are stored on this device yet. Open Sales while online and wait for sync first.
           </p>
         ) : null}
 
-        {invoices.data.length > 0 ? (
+        {historyRows.length > 0 ? (
           <ul className="divide-y rounded-lg border">
-            {invoices.data.map((invoice) => {
+            {historyRows.map((invoice) => {
               const isPaid = invoice.balance_due === 0;
               const isPartial = invoice.amount_paid > 0 && invoice.balance_due > 0;
               return (
@@ -111,21 +186,23 @@ export function OfflineSales({
                   key={invoice.id}
                   className="p-4 hover:bg-muted/50 transition-colors"
                 >
-                  <a
-                    href={`/sales/${invoice.id}`}
-                    className="flex flex-wrap items-center justify-between gap-3"
-                    onClick={(e) => {
-                      if (onSelectInvoice) {
-                        e.preventDefault();
-                        onSelectInvoice(invoice.id);
-                      }
-                    }}
-                  >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium">#{invoice.invoice_number}</p>
-                        <SyncBadge status="synced" />
-                        {invoice.created_from_offline ? (
+                        <p className="font-medium">
+                          {invoice.invoice_number === null ? `Local sale · ${invoice.id.slice(0, 8)}` : `#${invoice.invoice_number}`}
+                        </p>
+                        <SyncBadge
+                          status={invoice.sync_status}
+                          label={
+                            invoice.sync_status === 'pending'
+                              ? 'Pending Sync'
+                              : invoice.is_local && invoice.sync_status === 'synced'
+                                ? 'Synced from offline'
+                                : undefined
+                          }
+                        />
+                        {invoice.created_from_offline && invoice.sync_status === 'synced' ? (
                           <Badge variant="outline">Synced from offline</Badge>
                         ) : null}
                         {isPaid ? (
@@ -141,9 +218,57 @@ export function OfflineSales({
                       <p className="text-sm text-muted-foreground">
                         {formatDate(invoice.invoice_date)} · {invoice.party_name}
                       </p>
+                      {invoice.sync_status === 'rejected' && invoice.sync_error ? (
+                        <p role="alert" className="text-sm text-destructive">{invoice.sync_error}</p>
+                      ) : null}
                     </div>
-                    <p className="shrink-0 font-medium">{formatCurrency(invoice.total_amount)}</p>
-                  </a>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <p className="font-medium">{formatCurrency(invoice.total_amount)}</p>
+                      {invoice.is_local ? (
+                        invoice.sync_status === 'rejected' ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={retryingId === invoice.id}
+                            onClick={() => void handleRetry(invoice.id)}
+                          >
+                            {retryingId === invoice.id ? 'Retrying…' : 'Retry sync'}
+                          </Button>
+                        ) : (
+                          <a
+                            href={`/sales/${invoice.server_invoice_id ?? invoice.id}`}
+                            className="text-sm font-medium underline"
+                            onClick={(e) => {
+                              if (onSelectInvoice) {
+                                e.preventDefault();
+                                onSelectInvoice(invoice.server_invoice_id ?? invoice.id);
+                              }
+                            }}
+                          >
+                            {invoice.sync_status === 'synced'
+                              ? invoice.invoice_number === null
+                                ? 'View sale'
+                                : `View invoice #${invoice.invoice_number}`
+                              : 'View receipt'}
+                          </a>
+                        )
+                      ) : (
+                        <a
+                          href={`/sales/${invoice.server_invoice_id ?? invoice.id}`}
+                          className="text-sm font-medium underline"
+                          onClick={(e) => {
+                            if (onSelectInvoice) {
+                              e.preventDefault();
+                              onSelectInvoice(invoice.server_invoice_id ?? invoice.id);
+                            }
+                          }}
+                        >
+                          View sale
+                        </a>
+                      )}
+                    </div>
+                  </div>
                 </li>
               );
             })}

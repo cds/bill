@@ -42,11 +42,11 @@ type InvoiceMismatchRow = {
 
 const ENTRY_QUERY = `
   SELECT 'invoice' AS record_type, i.id AS record_id, i.party_name AS title,
-         s.status AS status, s.error AS error, i.created_at AS created_at,
+         COALESCE(s.status, 'pending') AS status, s.error AS error, i.created_at AS created_at,
          i.estimated_total AS amount, s.server_invoice_number AS official_number,
          i.id AS operation_id, 1 AS local_queue, COALESCE(s.server_invoice_id, i.id) AS detail_id
   FROM offline_invoices i
-  JOIN invoice_sync_status s ON s.id = i.id
+  LEFT JOIN invoice_sync_status s ON s.id = i.id AND s.tenant_id = i.tenant_id
   WHERE i.tenant_id = ?
   UNION ALL
   SELECT 'invoice', COALESCE(i.offline_operation_id, i.id), i.party_name, 'synced', NULL, i.created_at,
