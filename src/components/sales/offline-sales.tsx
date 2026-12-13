@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { usePowerSyncOrNull, useQuery } from '@powersync/react';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
@@ -18,6 +18,8 @@ import {
 type SalesHistoryInvoice = {
   id: string;
   invoice_date: string;
+  invoice_time?: string | null;
+  created_at: string;
   party_name: string;
   total_amount: number;
   amount_paid: number;
@@ -51,7 +53,7 @@ export function OfflineSales({
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
   const offlineInvoices = useQuery<OfflineSalesQueueRow>(
-    `SELECT i.id, i.tenant_id, i.invoice_date, i.party_id, i.party_name,
+    `SELECT i.id, i.tenant_id, i.invoice_date, i.invoice_time, i.party_id, i.party_name,
             i.payment_type, i.payment_method, i.amount_paid, i.notes, i.items,
             i.estimated_total, i.created_at,
             COALESCE(s.status, 'pending') AS sync_status, s.error AS sync_error,
@@ -63,7 +65,7 @@ export function OfflineSales({
     [tenantId],
   );
   const invoices = useQuery<SalesHistoryInvoice>(
-    `SELECT id, invoice_number, invoice_date, party_name, payment_type,
+    `SELECT id, invoice_number, invoice_date, created_at, party_name, payment_type,
             total_amount, amount_paid, balance_due, created_from_offline,
             'synced' AS sync_status, NULL AS sync_error, 0 AS is_local,
             NULL AS server_invoice_id
@@ -83,6 +85,8 @@ export function OfflineSales({
     id: invoice.id,
     invoice_number: invoice.server_invoice_number,
     invoice_date: invoice.invoice_date,
+    invoice_time: invoice.invoice_time,
+    created_at: invoice.created_at,
     party_name: invoice.party_name,
     total_amount: invoice.estimated_total,
     amount_paid: invoice.amount_paid,
@@ -197,14 +201,11 @@ export function OfflineSales({
                           label={
                             invoice.sync_status === 'pending'
                               ? 'Pending Sync'
-                              : invoice.is_local && invoice.sync_status === 'synced'
+                              : (invoice.is_local || invoice.created_from_offline) && invoice.sync_status === 'synced'
                                 ? 'Synced from offline'
                                 : undefined
                           }
                         />
-                        {invoice.created_from_offline && invoice.sync_status === 'synced' ? (
-                          <Badge variant="outline">Synced from offline</Badge>
-                        ) : null}
                         {isPaid ? (
                           <Badge variant="outline" className="border-green-300 text-green-700 dark:border-green-700 dark:text-green-400">
                             Paid
@@ -216,7 +217,7 @@ export function OfflineSales({
                         )}
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {formatDate(invoice.invoice_date)} · {invoice.party_name}
+                        {formatDateTime(invoice.invoice_time ? invoice.invoice_date : invoice.created_at, invoice.invoice_time)} · {invoice.party_name}
                       </p>
                       {invoice.sync_status === 'rejected' && invoice.sync_error ? (
                         <p role="alert" className="text-sm text-destructive">{invoice.sync_error}</p>

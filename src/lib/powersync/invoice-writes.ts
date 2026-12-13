@@ -14,6 +14,7 @@ export type NewOfflineInvoiceItem = {
 
 export type NewOfflineInvoice = {
   invoice_date: string;
+  invoice_time?: string | null;
   party_id: string | null;
   party_name: string;
   payment_type: 'cash' | 'credit';
@@ -60,13 +61,14 @@ export async function saveInvoiceLocally(
   await database.writeTransaction(async (transaction) => {
     await transaction.execute(
       `INSERT INTO offline_invoices
-        (id, tenant_id, invoice_date, party_id, party_name, payment_type, payment_method,
+        (id, tenant_id, invoice_date, invoice_time, party_id, party_name, payment_type, payment_method,
          amount_paid, notes, items, estimated_total, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         tenantId,
         invoice.invoice_date,
+        invoice.invoice_time ?? now.slice(11, 16),
         invoice.party_id,
         invoice.party_name,
         invoice.payment_type,

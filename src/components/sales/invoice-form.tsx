@@ -273,6 +273,7 @@ export function InvoiceForm({
 
         const localInvoiceId = await saveInvoiceLocally(database, itemLookupTenantId, {
           invoice_date: state.invoice_date,
+          invoice_time: state.invoice_time,
           party_id: state.party.id,
           party_name: state.party.name,
           payment_type: state.payment_type,

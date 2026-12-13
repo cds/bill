@@ -27,6 +27,7 @@ describe('offline sales history', () => {
           id: 'local-invoice',
           tenant_id: 'tenant-a',
           invoice_date: '2026-11-10',
+          invoice_time: '09:00',
           party_id: null,
           party_name: 'Local customer',
           payment_type: 'cash',
@@ -49,11 +50,25 @@ describe('offline sales history', () => {
           id: 'synced-invoice',
           invoice_number: 14,
           invoice_date: '2026-11-09',
+          created_at: '2026-11-09T10:00:00.000Z',
           party_name: 'Synced customer',
           total_amount: 80,
           amount_paid: 80,
           balance_due: 0,
           created_from_offline: 0,
+          sync_status: 'synced',
+          sync_error: null,
+          is_local: 0,
+        }, {
+          id: 'synced-offline-invoice',
+          invoice_number: 15,
+          invoice_date: '2026-11-08',
+          created_at: '2026-11-08T11:00:00.000Z',
+          party_name: 'Offline-synced customer',
+          total_amount: 80,
+          amount_paid: 80,
+          balance_due: 0,
+          created_from_offline: 1,
           sync_status: 'synced',
           sync_error: null,
           is_local: 0,
@@ -78,6 +93,10 @@ describe('offline sales history', () => {
     expect(container.textContent).toContain('Pending Sync');
     expect(container.textContent).toContain('Local customer');
     expect(container.textContent).toContain('Synced customer');
+    expect(container.textContent).toContain('Offline-synced customer');
+    expect(container.textContent).toContain('Synced from offline');
+    expect(container.textContent).toContain('9:00 AM');
+    expect(container.textContent).toContain('3:30 PM');
 
     const [offlineSql, offlineParameters] = mockUseQuery.mock.calls[0];
     expect(offlineSql).toContain('FROM offline_invoices i');

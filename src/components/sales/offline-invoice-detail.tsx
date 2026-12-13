@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { SyncBadge } from '@/components/powersync/sync-badge';
 import type { NewOfflineInvoiceItem } from '@/lib/powersync/invoice-writes';
@@ -48,6 +48,7 @@ type SyncedInvoiceItem = {
 type LocalOfflineInvoice = {
   id: string;
   invoice_date: string;
+  invoice_time: string | null;
   party_name: string;
   payment_type: string;
   payment_method: string;
@@ -155,14 +156,44 @@ export function OfflineInvoiceDetail({
     [invoiceId, invoiceId, tenantId],
   );
 
-  const isLoading = syncedInvoiceQuery.isLoading || localInvoiceQuery.isLoading;
   const syncedInvoice = syncedInvoiceQuery.data[0];
   const localInvoice = localInvoiceQuery.data[0];
+  const isLoading = syncedInvoice
+    ? syncedItemsQuery.isLoading
+    : localInvoice
+      ? false
+      : syncedInvoiceQuery.isLoading || localInvoiceQuery.isLoading;
 
   if (isLoading) {
     return (
       <div className="mx-auto max-w-3xl space-y-4 p-4" aria-busy="true">
         <p role="status">Loading invoice details…</p>
+      </div>
+    );
+  }
+
+  const queryError = syncedInvoice
+    ? syncedItemsQuery.error
+    : localInvoice
+      ? null
+      : syncedInvoiceQuery.error ?? localInvoiceQuery.error ?? syncedItemsQuery.error;
+  if (queryError) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 p-4" role="alert">
+        <h1 className="text-xl font-semibold">Could not load invoice</h1>
+        <p className="text-sm text-destructive">{queryError.message}</p>
+        <Link
+          href="/sales"
+          className="inline-flex items-center text-sm font-medium underline"
+          onClick={(e) => {
+            if (onBack) {
+              e.preventDefault();
+              onBack();
+            }
+          }}
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales
+        </Link>
       </div>
     );
   }
@@ -190,8 +221,18 @@ export function OfflineInvoiceDetail({
     );
   }
 
-  // Handle local pending invoice
+  // Handle a locally stored invoice when its server copy is not available on this device.
   if (!syncedInvoice && localInvoice) {
+    const localSyncStatus = localInvoice.sync_status === 'synced'
+      ? 'synced'
+      : localInvoice.sync_status === 'rejected'
+        ? 'rejected'
+        : 'pending';
+    const localSyncLabel = localSyncStatus === 'synced'
+      ? 'Synced from offline'
+      : localSyncStatus === 'rejected'
+        ? 'Rejected'
+        : 'Pending Sync';
     let parsedItems: NewOfflineInvoiceItem[] = [];
     try {
       parsedItems = typeof localInvoice.items === 'string'
@@ -226,8 +267,8 @@ export function OfflineInvoiceDetail({
             Offline sale · Saved locally on this device · Local ref {localInvoice.id.slice(0, 8)}
           </span>
           <SyncBadge
-            status={localInvoice.sync_status === 'rejected' ? 'rejected' : 'pending'}
-            label={localInvoice.sync_status === 'rejected' ? 'Rejected' : 'Pending Sync'}
+            status={localSyncStatus}
+            label={localSyncLabel}
           />
         </div>
 
@@ -241,10 +282,15 @@ export function OfflineInvoiceDetail({
               <div className="text-right">
                 <span className="text-xs font-medium">Offline sale · {localInvoice.id.slice(0, 8)}</span>
                 <SyncBadge
-                  status={localInvoice.sync_status === 'rejected' ? 'rejected' : 'pending'}
-                  label={localInvoice.sync_status === 'rejected' ? 'Rejected' : 'Pending sync'}
+                  status={localSyncStatus}
+                  label={localSyncLabel}
                 />
-                <p className="mt-1 text-xs text-muted-foreground">{formatDate(localInvoice.invoice_date)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatDateTime(
+                    localInvoice.invoice_time ? localInvoice.invoice_date : localInvoice.created_at,
+                    localInvoice.invoice_time,
+                  )}
+                </p>
               </div>
             </div>
 
@@ -358,7 +404,12 @@ export function OfflineInvoiceDetail({
             </div>
             <div className="text-right">
               <p className="text-lg font-bold">#{syncedInvoice.invoice_number}</p>
-              <p className="text-xs text-muted-foreground">{formatDate(syncedInvoice.invoice_date)}</p>
+              <p className="text-xs text-muted-foreground">
+                {formatDateTime(
+                  localInvoice?.invoice_time ? syncedInvoice.invoice_date : syncedInvoice.created_at,
+                  localInvoice?.invoice_time,
+                )}
+              </p>
             </div>
           </div>
 

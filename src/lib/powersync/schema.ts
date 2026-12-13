@@ -137,6 +137,7 @@ const offline_invoices = Table.createInsertOnly(
   {
     tenant_id: column.text,
     invoice_date: column.text,
+    invoice_time: column.text,
     party_id: column.text,
     party_name: column.text,
     payment_type: column.text,

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SyncBadge } from '@/components/powersync/sync-badge';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { retryOfflineInvoice, type OfflineInvoiceRow } from '@/lib/powersync/invoice-writes';
 import { setExpenseSyncStatus } from '@/lib/powersync/expense-writes';
 import { setItemSyncStatus } from '@/lib/powersync/item-writes';
@@ -23,6 +23,8 @@ type OfflineSyncEntry = {
   operation_id: string;
   local_queue: number;
   detail_id: string | null;
+  invoice_date: string | null;
+  invoice_time: string | null;
 };
 
 type InvoiceMismatchRow = {
@@ -44,44 +46,46 @@ const ENTRY_QUERY = `
   SELECT 'invoice' AS record_type, i.id AS record_id, i.party_name AS title,
          COALESCE(s.status, 'pending') AS status, s.error AS error, i.created_at AS created_at,
          i.estimated_total AS amount, s.server_invoice_number AS official_number,
-         i.id AS operation_id, 1 AS local_queue, COALESCE(s.server_invoice_id, i.id) AS detail_id
+         i.id AS operation_id, 1 AS local_queue, COALESCE(s.server_invoice_id, i.id) AS detail_id,
+         i.invoice_date, i.invoice_time
   FROM offline_invoices i
   LEFT JOIN invoice_sync_status s ON s.id = i.id AND s.tenant_id = i.tenant_id
   WHERE i.tenant_id = ?
   UNION ALL
   SELECT 'invoice', COALESCE(i.offline_operation_id, i.id), i.party_name, 'synced', NULL, i.created_at,
-         i.total_amount, i.invoice_number, COALESCE(i.offline_operation_id, i.id), 0, i.id
+         i.total_amount, i.invoice_number, COALESCE(i.offline_operation_id, i.id), 0, i.id,
+         i.invoice_date, NULL
   FROM invoices i
   WHERE i.tenant_id = ? AND i.created_from_offline = 1
   UNION ALL
   SELECT 'expense', s.id, COALESCE(s.category, e.category), s.status, s.error,
          COALESCE(s.created_at, e.created_at), COALESCE(s.amount, e.amount),
-         NULL, s.id, 1, NULL
+         NULL, s.id, 1, NULL, NULL, NULL
   FROM expense_sync_status s LEFT JOIN expenses e ON e.id = s.id
   WHERE s.tenant_id = ? AND COALESCE(s.category, e.category) IS NOT NULL
   UNION ALL
   SELECT 'expense', e.id, e.category, 'synced', NULL, e.created_at, e.amount,
-         NULL, COALESCE(e.offline_operation_id, e.id), 0, NULL
+         NULL, COALESCE(e.offline_operation_id, e.id), 0, NULL, NULL, NULL
   FROM expenses e
   WHERE e.tenant_id = ? AND e.created_from_offline = 1
   UNION ALL
   SELECT 'item', i.id, i.name, s.status, s.error, i.created_at, i.sale_price,
-         NULL, i.id, 1, NULL
+         NULL, i.id, 1, NULL, NULL, NULL
   FROM offline_items i JOIN item_sync_status s ON s.id = i.id
   WHERE i.tenant_id = ?
   UNION ALL
   SELECT 'item', i.id, i.name, 'synced', NULL, i.created_at, i.sale_price,
-         NULL, COALESCE(i.offline_operation_id, i.id), 0, NULL
+         NULL, COALESCE(i.offline_operation_id, i.id), 0, NULL, NULL, NULL
   FROM items i
   WHERE i.tenant_id = ? AND i.created_from_offline = 1
   UNION ALL
   SELECT 'party', p.id, COALESCE(p.billing_name, p.name), s.status, s.error,
-         p.created_at, NULL, NULL, p.id, 1, NULL
+         p.created_at, NULL, NULL, p.id, 1, NULL, NULL, NULL
   FROM offline_parties p JOIN party_sync_status s ON s.id = p.id
   WHERE p.tenant_id = ?
   UNION ALL
   SELECT 'party', p.id, COALESCE(p.billing_name, p.name), 'synced', NULL,
-         p.created_at, NULL, NULL, COALESCE(p.offline_operation_id, p.id), 0, NULL
+         p.created_at, NULL, NULL, COALESCE(p.offline_operation_id, p.id), 0, NULL, NULL, NULL
   FROM parties p
   WHERE p.tenant_id = ? AND p.created_from_offline = 1
 `;
@@ -379,7 +383,10 @@ export function OfflineSyncHub({ tenantId }: { tenantId: string }) {
                       {entry.official_number !== null ? <span className="text-xs">Invoice #{entry.official_number}</span> : null}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {formatDate(entry.created_at)} · Local ref {entry.operation_id.slice(0, 8)}
+                      {formatDateTime(
+                        entry.invoice_time ? entry.invoice_date ?? entry.created_at : entry.created_at,
+                        entry.invoice_time,
+                      )} · Local ref {entry.operation_id.slice(0, 8)}
                       {entry.amount !== null ? ` · ${formatCurrency(entry.amount)}` : ''}
                     </p>
                     {entry.error ? <p role="alert" className="text-sm text-destructive">{entry.error}</p> : null}

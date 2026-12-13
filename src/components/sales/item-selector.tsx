@@ -160,8 +160,8 @@ function ItemSelectorView({
   };
 
   const Content = (
-    <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="relative">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
+      <div className="relative shrink-0">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder="Search items..."
@@ -171,7 +171,7 @@ function ItemSelectorView({
         />
       </div>
 
-      <div className="min-h-[240px] flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y">
         {isLoading ? (
           <div className="p-8 text-center text-sm text-muted-foreground" role="status">Loading items...</div>
         ) : loadError ? (
@@ -189,22 +189,22 @@ function ItemSelectorView({
         ) : filteredItems.length === 0 ? (
           <div className="p-8 text-center text-sm text-muted-foreground" role="status">No items found.</div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 2xl:grid-cols-4">
             {filteredItems.map(item => {
               const quantity = selectedQuantities.get(item.id) ?? 0;
 
               return (
-                <div key={item.id} className="flex min-w-0 gap-3 rounded-xl border bg-card p-3">
+                <div key={item.id} className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2 sm:flex-row sm:gap-3 sm:p-3">
                   <div
                     aria-hidden="true"
-                    className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-20 sm:w-20"
                   >
-                    <Package className="h-9 w-9" strokeWidth={1.5} />
+                    <Package className="h-5 w-5 sm:h-9 sm:w-9" strokeWidth={1.5} />
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate font-medium" title={item.name}>{item.name}</p>
-                      <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                      <p className="line-clamp-2 text-sm font-medium sm:truncate sm:text-base" title={item.name}>{item.name}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                         <span>{item.unit}</span>
                         <span aria-hidden="true">·</span>
                         <span className={item.current_stock <= 0 ? 'text-destructive' : ''}>
@@ -215,8 +215,8 @@ function ItemSelectorView({
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{formatCurrency(item.sale_price)}</span>
+                    <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <span className="text-xs font-semibold sm:text-base">{formatCurrency(item.sale_price)}</span>
                       {quantity === 0 ? (
                         <Button
                           type="button"
@@ -273,8 +273,8 @@ function ItemSelectorView({
             <p className="truncate text-sm text-muted-foreground">Cart total</p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="font-bold">{formatCurrency(cartTotal)}</span>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <span className="text-sm font-bold sm:text-base">{formatCurrency(cartTotal)}</span>
           <Button type="button" onClick={() => onOpenChange(false)}>
             Done
           </Button>
@@ -286,7 +286,7 @@ function ItemSelectorView({
   if (isDesktop) {
     return (
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="flex h-[80vh] flex-col sm:max-w-2xl">
+        <DialogContent className="flex h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col sm:max-w-none">
           <DialogHeader>
             <DialogTitle>Add items to sale</DialogTitle>
           </DialogHeader>
@@ -298,11 +298,11 @@ function ItemSelectorView({
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="bottom" className="flex h-[90vh] flex-col">
+      <SheetContent side="bottom" className="flex h-[90dvh] max-h-[90dvh] flex-col overflow-hidden">
         <SheetHeader>
           <SheetTitle>Add items to sale</SheetTitle>
         </SheetHeader>
-        <div className="mt-4 min-h-0 flex-1 overflow-hidden">
+        <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
           {Content}
         </div>
       </SheetContent>

@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SyncBadge } from '@/components/powersync/sync-badge';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDateTime } from '@/lib/utils';
 import {
   retryOfflineInvoice,
   type OfflineInvoiceRow,
@@ -26,7 +26,7 @@ export function OfflineInvoiceStatusList({ tenantId }: { tenantId: string }) {
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
   const query = useQuery<OfflineInvoiceQueueRow>(
-    `SELECT i.id, i.tenant_id, i.invoice_date, i.party_id, i.party_name,
+    `SELECT i.id, i.tenant_id, i.invoice_date, i.invoice_time, i.party_id, i.party_name,
             i.payment_type, i.payment_method, i.amount_paid, i.notes, i.items,
             i.estimated_total, i.created_at, s.status AS sync_status,
             s.error AS sync_error, s.server_invoice_id, s.server_invoice_number
@@ -97,7 +97,10 @@ export function OfflineInvoiceStatusList({ tenantId }: { tenantId: string }) {
                 ) : null}
               </div>
               <p className="text-sm text-muted-foreground">
-                {formatDate(invoice.invoice_date)} · Estimated total {formatCurrency(invoice.estimated_total)}
+                {formatDateTime(
+                  invoice.invoice_time ? invoice.invoice_date : invoice.created_at,
+                  invoice.invoice_time,
+                )} · Estimated total {formatCurrency(invoice.estimated_total)}
                 {` · Local ref ${invoice.id.slice(0, 8)}`}
               </p>
               {invoice.sync_status === 'rejected' ? (

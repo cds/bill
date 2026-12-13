@@ -85,6 +85,72 @@ describe('offline detail views', () => {
       expect(container.textContent).toContain('Paid');
       expect(container.textContent).toContain('Print receipt');
     });
+
+    it('renders a pending offline sale with its entered date and time', async () => {
+      mockUseQuery.mockImplementation((sql: string) => {
+        if (sql.includes('FROM invoices')) {
+          return { data: [], isLoading: false, error: null };
+        }
+        if (sql.includes('FROM invoice_items')) {
+          return { data: [], isLoading: false, error: null };
+        }
+        return {
+          data: [{
+            id: 'local-invoice',
+            invoice_date: '2026-11-10',
+            invoice_time: '14:35',
+            party_name: 'Offline customer',
+            payment_type: 'cash',
+            payment_method: 'cash',
+            amount_paid: 150,
+            notes: null,
+            items: JSON.stringify([{
+              item_id: 'item-1',
+              item_name: 'Offline item',
+              quantity: 1,
+              unit: 'Pcs',
+              rate: 150,
+              tax_percent: 0,
+              discount_percent: 0,
+            }]),
+            estimated_total: 150,
+            created_at: '2026-11-10T09:05:00.000Z',
+            sync_status: 'pending',
+            sync_error: null,
+            server_invoice_number: null,
+            server_invoice_id: null,
+          }],
+          isLoading: false,
+          error: null,
+        };
+      });
+
+      await act(async () => {
+        root.render(<OfflineInvoiceDetail tenantId="tenant-1" invoiceId="local-invoice" />);
+      });
+
+      expect(container.textContent).toContain('Offline customer');
+      expect(container.textContent).toContain('2:35 PM');
+      expect(container.textContent).toContain('Pending Sync');
+    });
+
+    it('shows local query errors instead of reporting an invoice as missing', async () => {
+      mockUseQuery.mockImplementation((sql: string) => ({
+        data: [],
+        isLoading: false,
+        error: sql.includes('FROM offline_invoices')
+          ? new Error('Local invoice storage unavailable')
+          : null,
+      }));
+
+      await act(async () => {
+        root.render(<OfflineInvoiceDetail tenantId="tenant-1" invoiceId="local-invoice" />);
+      });
+
+      expect(container.textContent).toContain('Could not load invoice');
+      expect(container.textContent).toContain('Local invoice storage unavailable');
+      expect(container.textContent).not.toContain('Invoice not found');
+    });
   });
 
   describe('OfflinePartyDetail', () => {

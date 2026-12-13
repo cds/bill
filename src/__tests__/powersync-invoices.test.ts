@@ -14,6 +14,7 @@ const TENANT_ID = 'tenant-123';
 const SERVER_INVOICE_ID = 'server-invoice-123';
 const invoice: NewOfflineInvoice = {
   invoice_date: '2026-11-09',
+  invoice_time: '10:30',
   party_id: 'party-123',
   party_name: 'Acme',
   payment_type: 'cash',
@@ -90,6 +91,7 @@ describe('PowerSync offline invoices', () => {
       INVOICE_ID,
       TENANT_ID,
       invoice.invoice_date,
+      invoice.invoice_time,
       invoice.party_id,
       invoice.party_name,
       invoice.payment_type,

@@ -6,24 +6,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useQuery } from '@powersync/react';
 import { ItemSelector } from '@/components/sales/item-selector';
 
+const mockUseMediaQuery = vi.hoisted(() => vi.fn(() => false));
+
 vi.mock('@powersync/react', () => ({
   useQuery: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-media-query', () => ({
-  useMediaQuery: () => false,
+  useMediaQuery: mockUseMediaQuery,
 }));
 
 vi.mock('@/components/ui/sheet', () => ({
   Sheet: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SheetContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SheetContent: ({ children, ...props }: React.ComponentProps<'div'>) => <div {...props}>{children}</div>,
   SheetHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SheetTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
 }));
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogContent: ({ children, ...props }: React.ComponentProps<'div'>) => <div {...props}>{children}</div>,
   DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
 }));
@@ -67,6 +69,7 @@ function renderSelector(onQuantityChange = vi.fn()) {
 describe('PowerSync item selector', () => {
   beforeEach(() => {
     mockUseQuery.mockReset();
+    mockUseMediaQuery.mockReturnValue(false);
     Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {
       configurable: true,
       value: true,
@@ -163,6 +166,48 @@ describe('PowerSync item selector', () => {
     renderSelector();
 
     expect(container.textContent).toContain('Loading items...');
+  });
+
+  it('keeps the mobile list scrollable and displays two item cards per row', () => {
+    mockUseQuery.mockReturnValue({
+      data: [{
+        id: 'item-1',
+        name: 'Alphonso Mango',
+        unit: 'Kg',
+        sale_price: 240,
+        current_stock: 12,
+      }],
+      isLoading: false,
+      isFetching: false,
+      error: undefined,
+    });
+
+    renderSelector();
+
+    expect(container.querySelector('.overflow-y-auto')?.classList.contains('min-h-0')).toBe(true);
+    expect(container.querySelector('.grid-cols-2')).not.toBeNull();
+  });
+
+  it('uses a near-full-screen dialog on desktop', () => {
+    mockUseMediaQuery.mockReturnValue(true);
+    mockUseQuery.mockReturnValue({
+      data: [{
+        id: 'item-1',
+        name: 'Alphonso Mango',
+        unit: 'Kg',
+        sale_price: 240,
+        current_stock: 12,
+      }],
+      isLoading: false,
+      isFetching: false,
+      error: undefined,
+    });
+
+    renderSelector();
+
+    const dialog = container.querySelector('[class*="max-h-"]');
+    expect(dialog?.className).toContain('w-[calc(100vw-2rem)]');
+    expect(dialog?.className).toContain('max-w-none');
   });
 
   it('shows an empty state when the local lookup has no matches', () => {

@@ -38,6 +38,8 @@ describe('offline sync hub sales queue', () => {
             operation_id: 'local-invoice',
             local_queue: 1,
             detail_id: 'local-invoice',
+            invoice_date: '2026-11-10',
+            invoice_time: '09:00',
           }],
           isLoading: false,
           error: null,
@@ -63,11 +65,13 @@ describe('offline sync hub sales queue', () => {
     expect(container.textContent).toContain('Pending · 1');
     expect(container.textContent).toContain('Local customer');
     expect(container.textContent).toContain('Sale');
+    expect(container.textContent).toContain('9:00 AM');
 
     const [sql, parameters] = mockUseQuery.mock.calls[0];
     expect(sql).toContain('FROM offline_invoices i');
     expect(sql).toContain('LEFT JOIN invoice_sync_status');
     expect(sql).toContain("COALESCE(s.status, 'pending')");
+    expect(sql).toContain('i.invoice_time');
     expect(parameters).toEqual(Array(8).fill('tenant-a'));
   });
 });
