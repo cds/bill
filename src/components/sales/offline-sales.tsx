@@ -56,7 +56,7 @@ export function OfflineSales({
     `SELECT i.id, i.tenant_id, i.invoice_date, i.invoice_time, i.party_id, i.party_name,
             i.payment_type, i.payment_method, i.amount_paid, i.notes, i.items,
             i.estimated_total, i.created_at,
-            COALESCE(s.status, 'pending') AS sync_status, s.error AS sync_error,
+            COALESCE(NULLIF(s.status, ''), 'pending') AS sync_status, s.error AS sync_error,
             s.server_invoice_id, s.server_invoice_number
      FROM offline_invoices i
      LEFT JOIN invoice_sync_status s ON s.id = i.id AND s.tenant_id = i.tenant_id

@@ -28,12 +28,13 @@ export function OfflineInvoiceStatusList({ tenantId }: { tenantId: string }) {
   const query = useQuery<OfflineInvoiceQueueRow>(
     `SELECT i.id, i.tenant_id, i.invoice_date, i.invoice_time, i.party_id, i.party_name,
             i.payment_type, i.payment_method, i.amount_paid, i.notes, i.items,
-            i.estimated_total, i.created_at, s.status AS sync_status,
+            i.estimated_total, i.created_at,
+            COALESCE(NULLIF(s.status, ''), 'pending') AS sync_status,
             s.error AS sync_error, s.server_invoice_id, s.server_invoice_number
-     FROM invoice_sync_status s
-     JOIN offline_invoices i ON i.id = s.id
-     WHERE s.tenant_id = ?
-     ORDER BY s.updated_at DESC`,
+     FROM offline_invoices i
+     LEFT JOIN invoice_sync_status s ON s.id = i.id AND s.tenant_id = i.tenant_id
+     WHERE i.tenant_id = ?
+     ORDER BY COALESCE(s.updated_at, i.created_at) DESC`,
     [tenantId],
   );
   const invoices = query.data;

@@ -70,8 +70,48 @@ describe('offline sync hub sales queue', () => {
     const [sql, parameters] = mockUseQuery.mock.calls[0];
     expect(sql).toContain('FROM offline_invoices i');
     expect(sql).toContain('LEFT JOIN invoice_sync_status');
-    expect(sql).toContain("COALESCE(s.status, 'pending')");
+    expect(sql).toContain("COALESCE(NULLIF(s.status, ''), 'pending')");
     expect(sql).toContain('i.invoice_time');
     expect(parameters).toEqual(Array(8).fill('tenant-a'));
+  });
+
+  it('does not hide pending invoices if a stale archive marker exists', async () => {
+    mockUseQuery.mockImplementation((sql: string) => {
+      if (sql.includes("SELECT 'invoice' AS record_type")) {
+        return {
+          data: [{
+            record_type: 'invoice',
+            record_id: 'local-invoice',
+            title: 'Local customer',
+            status: 'pending',
+            error: null,
+            created_at: '2026-11-10T09:00:00.000Z',
+            amount: 25,
+            official_number: null,
+            operation_id: 'local-invoice',
+            local_queue: 1,
+            detail_id: 'local-invoice',
+            invoice_date: '2026-11-10',
+            invoice_time: '09:00',
+          }],
+          isLoading: false,
+          error: null,
+        };
+      }
+      if (sql.includes('offline_record_archive')) {
+        return {
+          data: [{ record_type: 'invoice', record_id: 'local-invoice' }],
+          isLoading: false,
+          error: null,
+        };
+      }
+      return { data: [], isLoading: false, error: null };
+    });
+
+    await act(async () => root.render(<OfflineSyncHub tenantId="tenant-a" />));
+
+    expect(container.textContent).toContain('Pending · 1');
+    expect(container.textContent).toContain('Local customer');
+    expect(container.textContent).toContain('Pending sync');
   });
 });

@@ -102,6 +102,7 @@ describe('offline sales history', () => {
     const [offlineSql, offlineParameters] = mockUseQuery.mock.calls[0];
     expect(offlineSql).toContain('FROM offline_invoices i');
     expect(offlineSql).toContain('LEFT JOIN invoice_sync_status');
+    expect(offlineSql).toContain("COALESCE(NULLIF(s.status, ''), 'pending')");
     expect(offlineSql).toContain('WHERE i.tenant_id = ?');
     expect(offlineParameters).toEqual(['tenant-a']);
   });

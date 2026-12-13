@@ -44,7 +44,7 @@ type InvoiceMismatchRow = {
 
 const ENTRY_QUERY = `
   SELECT 'invoice' AS record_type, i.id AS record_id, i.party_name AS title,
-         COALESCE(s.status, 'pending') AS status, s.error AS error, i.created_at AS created_at,
+         COALESCE(NULLIF(s.status, ''), 'pending') AS status, s.error AS error, i.created_at AS created_at,
          i.estimated_total AS amount, s.server_invoice_number AS official_number,
          i.id AS operation_id, 1 AS local_queue, COALESCE(s.server_invoice_id, i.id) AS detail_id,
          i.invoice_date, i.invoice_time
@@ -191,7 +191,7 @@ export function OfflineSyncHub({ tenantId }: { tenantId: string }) {
     const byId = new Map<string, OfflineSyncEntry>();
     for (const entry of query.data) {
       const key = `${entry.record_type}:${entry.record_id}`;
-      if (archiveKeys.has(key)) continue;
+      if (archiveKeys.has(key) && entry.status !== 'pending') continue;
       const existing = byId.get(key);
       if (!existing || entry.local_queue === 1) byId.set(key, entry);
     }

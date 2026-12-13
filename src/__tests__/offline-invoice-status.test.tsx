@@ -59,7 +59,47 @@ describe('offline invoice sync status visibility', () => {
     expect(container.textContent).toContain('Current user is not a member of this tenant');
     expect(container.textContent).toContain('Retry sync');
     const [sql, parameters] = mockUseQuery.mock.calls[0];
-    expect(sql).toContain('WHERE s.tenant_id = ?');
+    expect(sql).toContain('FROM offline_invoices i');
+    expect(sql).toContain('LEFT JOIN invoice_sync_status');
+    expect(sql).toContain('WHERE i.tenant_id = ?');
+    expect(parameters).toEqual(['tenant-a']);
+  });
+
+  it('keeps offline invoices visible as pending when sync metadata is absent', async () => {
+    mockUseQuery.mockReturnValueOnce({
+      data: [{
+        id: 'local-invoice-without-status',
+        tenant_id: 'tenant-a',
+        invoice_date: '2026-11-09',
+        invoice_time: '10:00',
+        party_id: null,
+        party_name: 'Local customer',
+        payment_type: 'cash',
+        payment_method: 'cash',
+        amount_paid: 100,
+        notes: null,
+        items: '[]',
+        estimated_total: 100,
+        created_at: '2026-11-09T10:00:00.000Z',
+        sync_status: 'pending',
+        sync_error: null,
+        server_invoice_id: null,
+        server_invoice_number: null,
+      }],
+      isLoading: false,
+      error: null,
+    });
+
+    await act(async () => {
+      root.render(<OfflineInvoiceStatusList tenantId="tenant-a" />);
+    });
+
+    expect(container.textContent).toContain('Local customer');
+    expect(container.textContent).toContain('Pending Sync');
+    const [sql, parameters] = mockUseQuery.mock.calls[0];
+    expect(sql).toContain('FROM offline_invoices i');
+    expect(sql).toContain('LEFT JOIN invoice_sync_status');
+    expect(sql).toContain("COALESCE(NULLIF(s.status, ''), 'pending')");
     expect(parameters).toEqual(['tenant-a']);
   });
 });

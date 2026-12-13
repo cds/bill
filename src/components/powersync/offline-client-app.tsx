@@ -25,7 +25,7 @@ import { OfflineWorkspace } from './offline-workspace';
 import { OfflineSyncHub } from './offline-sync-hub';
 import { DashboardTenantShell } from './dashboard-tenant-shell';
 import { useOfflineScreenMode } from './dashboard-screen-preloader';
-import { SyncModeToggle } from './sync-mode-toggle';
+import { OfflineAppActions } from './offline-app-actions';
 
 const navigation = [
   { path: '/', label: 'Home', icon: Home },
@@ -156,12 +156,7 @@ function OfflineCoreScreens({ tenantId }: { tenantId: string }) {
               {isOfflineMode ? 'Local workspace' : 'Local-first workspace'} · available data stays on this device
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <SyncModeToggle />
-            <span className="rounded-sm border px-2 py-1 text-xs" role="status">
-              {isOfflineMode ? 'Offline' : 'Online'}
-            </span>
-          </div>
+          <OfflineAppActions />
         </div>
         <nav aria-label="Offline workspace" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-2 pb-2 sm:px-5">
           {navigation.map(({ path, label, icon: Icon }) => (
