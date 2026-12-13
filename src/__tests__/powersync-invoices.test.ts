@@ -117,6 +117,8 @@ describe('PowerSync offline invoices', () => {
       redirect: 'manual',
       body: JSON.stringify({
         id: INVOICE_ID,
+        operation_id: INVOICE_ID,
+        source: 'offline',
         tenant_id: TENANT_ID,
         invoice_date: invoice.invoice_date,
         party_id: invoice.party_id,

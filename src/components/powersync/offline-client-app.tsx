@@ -7,6 +7,7 @@ import {
   Home,
   Package,
   Receipt,
+  RefreshCw,
   Users,
 } from 'lucide-react';
 import { useStatus, useSyncStream } from '@powersync/react';
@@ -21,6 +22,7 @@ import { OfflineInvoiceDetail } from '@/components/sales/offline-invoice-detail'
 import { OfflineSales } from '@/components/sales/offline-sales';
 import { InvoiceForm } from '@/components/sales/invoice-form';
 import { OfflineWorkspace } from './offline-workspace';
+import { OfflineSyncHub } from './offline-sync-hub';
 import { DashboardTenantShell } from './dashboard-tenant-shell';
 import { useOfflineScreenMode } from './dashboard-screen-preloader';
 
@@ -31,6 +33,7 @@ const navigation = [
   { path: '/sales', label: 'Sales', icon: Receipt },
   { path: '/expenses', label: 'Expenses', icon: ChartNoAxesCombined },
   { path: '/reports', label: 'Reports', icon: FileBarChart },
+  { path: '/sync', label: 'Sync', icon: RefreshCw },
 ] as const;
 
 function readRequestedRoute() {
@@ -71,15 +74,17 @@ function OfflineCoreScreens({ tenantId }: { tenantId: string }) {
 
   const activePath = pathname.startsWith('/reports')
     ? '/reports'
-    : pathname.startsWith('/items')
-      ? '/items'
-      : pathname.startsWith('/parties')
-        ? '/parties'
-        : pathname.startsWith('/sales')
-          ? '/sales'
-          : pathname.startsWith('/expenses')
-            ? '/expenses'
-            : '/';
+    : pathname.startsWith('/sync')
+      ? '/sync'
+      : pathname.startsWith('/items')
+        ? '/items'
+        : pathname.startsWith('/parties')
+          ? '/parties'
+          : pathname.startsWith('/sales')
+            ? '/sales'
+            : pathname.startsWith('/expenses')
+              ? '/expenses'
+              : '/';
   const hasSynced = streamStatus?.subscription.hasSynced === true;
   const downloadFraction = streamStatus?.progress?.downloadedFraction;
   const downloadPercentage = typeof downloadFraction === 'number'
@@ -118,6 +123,8 @@ function OfflineCoreScreens({ tenantId }: { tenantId: string }) {
     screen = <InvoiceForm itemLookupTenantId={tenantId} onSuccess={(id) => navigate(`/sales/${id}`)} />;
   } else if (pathname === '/expenses') {
     screen = <OfflineExpenses tenantId={tenantId} />;
+  } else if (pathname === '/sync') {
+    screen = <OfflineSyncHub tenantId={tenantId} />;
   } else if (pathname === '/reports' || pathname.startsWith('/reports/')) {
     const validReportType = ['sales', 'stock', 'parties', 'expenses'].includes(reportType)
       ? reportType as 'sales' | 'stock' | 'parties' | 'expenses'

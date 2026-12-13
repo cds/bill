@@ -18,6 +18,7 @@ type OfflineItem = {
   current_stock: number | null;
   low_stock_threshold: number | null;
   sync_status: 'pending' | 'synced' | 'rejected';
+  created_from_offline: number | boolean | null;
 };
 
 export function OfflineItems({
@@ -32,7 +33,8 @@ export function OfflineItems({
 
   const items = useQuery<OfflineItem>(
     `SELECT i.id, i.name, i.unit, i.sale_price, i.purchase_price, i.current_stock, i.low_stock_threshold,
-            COALESCE(s.status, 'synced') AS sync_status
+            COALESCE(s.status, 'synced') AS sync_status,
+            CASE WHEN i.created_from_offline = 1 THEN 1 ELSE 0 END AS created_from_offline
      FROM items i
      LEFT JOIN item_sync_status s ON s.id = i.id
      WHERE i.tenant_id = ? AND i.deleted_at IS NULL
@@ -117,6 +119,9 @@ export function OfflineItems({
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate font-medium">{item.name}</p>
                       <SyncBadge status={item.sync_status} />
+                      {item.created_from_offline ? (
+                        <SyncBadge status="synced" label="Synced from offline" />
+                      ) : null}
                     </div>
                     <p className="text-sm text-muted-foreground">
                       Stock: {stock} {item.unit || ''}

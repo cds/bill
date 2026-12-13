@@ -28,8 +28,9 @@ export async function saveExpenseLocally(
   await database.writeTransaction(async (transaction) => {
     await transaction.execute(
       `INSERT INTO expenses
-        (id, tenant_id, date, category, amount, payment_status, payment_mode, notes, created_at)
-       VALUES (?, ?, ?, ?, ?, 'paid', ?, ?, ?)`,
+        (id, tenant_id, date, category, amount, payment_status, payment_mode, notes,
+         created_at, created_from_offline, offline_operation_id, offline_payload_snapshot)
+       VALUES (?, ?, ?, ?, ?, 'paid', ?, ?, ?, 1, ?, ?)`,
       [
         id,
         tenantId,
@@ -39,6 +40,8 @@ export async function saveExpenseLocally(
         expense.payment_mode,
         expense.notes,
         now,
+        id,
+        JSON.stringify(expense),
       ],
     );
     await transaction.execute(

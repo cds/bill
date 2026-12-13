@@ -16,6 +16,8 @@ type OfflineExpenseInput = {
   amount: number;
   payment_mode: 'cash' | 'bank' | 'upi';
   notes: string | null;
+  source: 'offline';
+  operation_id: string;
 };
 
 function parseExpense(body: unknown, tenantId: string): OfflineExpenseInput | null {
@@ -35,6 +37,8 @@ function parseExpense(body: unknown, tenantId: string): OfflineExpenseInput | nu
     typeof candidate.id !== 'string' ||
     !UUID_PATTERN.test(candidate.id) ||
     candidate.tenant_id !== tenantId ||
+    candidate.source !== 'offline' ||
+    candidate.operation_id !== candidate.id ||
     !parsedDate ||
     !Number.isFinite(parsedDate.getTime()) ||
     parsedDate.toISOString().slice(0, 10) !== date ||
@@ -59,6 +63,8 @@ function parseExpense(body: unknown, tenantId: string): OfflineExpenseInput | nu
     amount,
     payment_mode: paymentMode,
     notes: typeof notes === 'string' ? notes.trim() || null : null,
+    source: 'offline',
+    operation_id: candidate.id,
   };
 }
 
@@ -67,6 +73,8 @@ function matchesExpense(
   submitted: OfflineExpenseInput,
 ) {
   return existing.tenant_id === submitted.tenant_id &&
+    existing.created_from_offline === true &&
+    existing.offline_operation_id === submitted.operation_id &&
     existing.date === submitted.date &&
     existing.category === submitted.category &&
     Number(existing.amount) === submitted.amount &&
@@ -165,8 +173,18 @@ export async function POST(request: Request) {
   const expense = submittedExpense;
 
   const expenseData = {
-    ...expense,
+    id: expense.id,
+    tenant_id: expense.tenant_id,
+    date: expense.date,
+    category: expense.category,
+    amount: expense.amount,
+    payment_mode: expense.payment_mode,
+    notes: expense.notes,
     payment_status: 'paid',
+    created_from_offline: true,
+    offline_operation_id: expense.operation_id,
+    offline_payload_snapshot: body,
+    offline_synced_at: new Date().toISOString(),
   };
   const { data, error } = await supabase
     .from('expenses')
@@ -183,7 +201,7 @@ export async function POST(request: Request) {
       .from('expenses')
       .select('*')
       .eq('id', expense.id)
-      .eq('tenant_id', tenantId)
+      .eq('tenant_id', effectiveTenantId)
       .maybeSingle();
 
     if (lookupError) {

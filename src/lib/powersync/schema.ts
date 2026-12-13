@@ -17,6 +17,10 @@ const items = new Table(
     deleted_by: column.text,
     deleted_reason: column.text,
     change_reason: column.text,
+    created_from_offline: column.integer,
+    offline_operation_id: column.text,
+    offline_payload_snapshot: column.text,
+    offline_synced_at: column.text,
   },
   { indexes: { by_tenant: ['tenant_id'] } },
 );
@@ -34,6 +38,10 @@ const parties = new Table(
     updated_at: column.text,
     deleted_at: column.text,
     deleted_by: column.text,
+    created_from_offline: column.integer,
+    offline_operation_id: column.text,
+    offline_payload_snapshot: column.text,
+    offline_synced_at: column.text,
   },
   { indexes: { by_tenant: ['tenant_id'] } },
 );
@@ -60,6 +68,10 @@ const invoices = new Table(
     deleted_by: column.text,
     deleted_reason: column.text,
     change_reason: column.text,
+    created_from_offline: column.integer,
+    offline_operation_id: column.text,
+    offline_payload_snapshot: column.text,
+    offline_synced_at: column.text,
   },
   { indexes: { by_tenant: ['tenant_id'], by_date: ['tenant_id', 'invoice_date'] } },
 );
@@ -95,6 +107,10 @@ const expenses = new Table(
     notes: column.text,
     created_at: column.text,
     deleted_at: column.text,
+    created_from_offline: column.integer,
+    offline_operation_id: column.text,
+    offline_payload_snapshot: column.text,
+    offline_synced_at: column.text,
   },
   { indexes: { by_tenant: ['tenant_id'], by_date: ['tenant_id', 'date'] } },
 );
@@ -112,6 +128,7 @@ const expense_sync_status = Table.createLocalOnly(
     status: column.text,
     error: column.text,
     updated_at: column.text,
+    archived_at: column.text,
   },
   { indexes: { by_tenant: ['tenant_id'] } },
 );
@@ -141,6 +158,7 @@ const invoice_sync_status = Table.createLocalOnly(
     server_invoice_id: column.text,
     server_invoice_number: column.integer,
     updated_at: column.text,
+    archived_at: column.text,
   },
   { indexes: { by_tenant: ['tenant_id'] } },
 );
@@ -165,6 +183,7 @@ const party_sync_status = Table.createLocalOnly(
     error: column.text,
     server_party_id: column.text,
     updated_at: column.text,
+    archived_at: column.text,
   },
   { indexes: { by_tenant: ['tenant_id'] } },
 );
@@ -192,6 +211,17 @@ const item_sync_status = Table.createLocalOnly(
     error: column.text,
     server_item_id: column.text,
     updated_at: column.text,
+    archived_at: column.text,
+  },
+  { indexes: { by_tenant: ['tenant_id'] } },
+);
+
+const offline_record_archive = Table.createLocalOnly(
+  {
+    tenant_id: column.text,
+    record_type: column.text,
+    record_id: column.text,
+    archived_at: column.text,
   },
   { indexes: { by_tenant: ['tenant_id'] } },
 );
@@ -209,4 +239,5 @@ export const powerSyncSchema = new Schema({
   party_sync_status,
   offline_items,
   item_sync_status,
+  offline_record_archive,
 });

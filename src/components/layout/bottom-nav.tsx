@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Package, PlusCircle, Users, ShoppingCart, Receipt, Settings } from 'lucide-react';
+import { LayoutDashboard, Package, PlusCircle, Users, ShoppingCart, Receipt, Settings, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const navItems = [
@@ -12,6 +12,7 @@ const navItems = [
   { href: '/sales', label: 'Sales', icon: ShoppingCart },
   { href: '/parties', label: 'Parties', icon: Users },
   { href: '/expenses', label: 'Expenses', icon: Receipt },
+  { href: '/sync', label: 'Sync', icon: RefreshCw },
 ];
 
 export function BottomNav({ systemRole }: { systemRole?: string }) {

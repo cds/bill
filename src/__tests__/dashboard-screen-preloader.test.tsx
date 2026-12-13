@@ -11,6 +11,11 @@ import {
 import { setSyncMode } from '@/lib/powersync/sync-mode';
 
 const mockUseSyncStream = vi.hoisted(() => vi.fn());
+const mockRouter = vi.hoisted(() => ({ prefetch: vi.fn() }));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => mockRouter,
+}));
 
 vi.mock('@powersync/react', () => ({
   useSyncStream: (...args: unknown[]) => mockUseSyncStream(...args),
@@ -123,6 +128,8 @@ describe('dashboard offline screen preloader', () => {
     });
 
     expect(container.textContent).toContain('Offline core screens and tenant data are ready');
+    expect(mockRouter.prefetch).toHaveBeenCalledWith('/');
+    expect(mockRouter.prefetch).toHaveBeenCalledWith('/reports/expenses');
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
     expect(container.querySelector('[role="status"]')).not.toBeNull();
   });

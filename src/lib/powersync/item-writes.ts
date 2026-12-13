@@ -69,8 +69,9 @@ export async function saveItemLocally(
     await transaction.execute(
       `INSERT OR REPLACE INTO items
         (id, tenant_id, name, unit, sale_price, purchase_price, opening_stock, current_stock,
-         low_stock_threshold, hsn_code, created_at, updated_at, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+         low_stock_threshold, hsn_code, created_at, updated_at, deleted_at,
+         created_from_offline, offline_operation_id, offline_payload_snapshot)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1, ?, ?)`,
       [
         id,
         tenantId,
@@ -86,6 +87,8 @@ export async function saveItemLocally(
         item.hsn_code?.trim() || null,
         now,
         now,
+        id,
+        JSON.stringify(item),
       ],
     );
   });

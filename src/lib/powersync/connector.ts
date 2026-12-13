@@ -133,6 +133,8 @@ export class SupabasePowerSyncConnector implements PowerSyncBackendConnector {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: change.id,
+          operation_id: change.id,
+          source: 'offline',
           tenant_id: tenantId,
           date: expenseData?.date,
           category: expenseData?.category,
@@ -209,6 +211,8 @@ export class SupabasePowerSyncConnector implements PowerSyncBackendConnector {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: change.id,
+        operation_id: change.id,
+        source: 'offline',
         tenant_id: tenantId,
         invoice_date: data?.invoice_date,
         party_id: data?.party_id ?? null,
@@ -295,6 +299,8 @@ export class SupabasePowerSyncConnector implements PowerSyncBackendConnector {
         },
         body: JSON.stringify({
           id: change.id,
+          operation_id: change.id,
+          source: 'offline',
           tenant_id: tenantId,
           name: partyData?.name,
           billing_name: partyData?.billing_name ?? null,
@@ -376,6 +382,8 @@ export class SupabasePowerSyncConnector implements PowerSyncBackendConnector {
         },
         body: JSON.stringify({
           id: change.id,
+          operation_id: change.id,
+          source: 'offline',
           tenant_id: tenantId,
           name: itemData?.name,
           unit: itemData?.unit || 'Pcs',

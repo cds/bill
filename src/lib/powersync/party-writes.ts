@@ -59,8 +59,9 @@ export async function savePartyLocally(
     // 3. Insert into local parties table so it is immediately searchable and visible
     await transaction.execute(
       `INSERT OR REPLACE INTO parties
-        (id, tenant_id, name, billing_name, phone, address, type, balance, created_at, updated_at, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL)`,
+        (id, tenant_id, name, billing_name, phone, address, type, balance, created_at, updated_at,
+         deleted_at, created_from_offline, offline_operation_id, offline_payload_snapshot)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, 1, ?, ?)`,
       [
         id,
         tenantId,
@@ -71,6 +72,8 @@ export async function savePartyLocally(
         party.type,
         now,
         now,
+        id,
+        JSON.stringify(party),
       ],
     );
   });

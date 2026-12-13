@@ -19,6 +19,7 @@ type SyncedInvoice = {
   total_amount: number;
   amount_paid: number;
   balance_due: number;
+  created_from_offline: boolean | number | null;
 };
 
 export function OfflineSales({
@@ -33,7 +34,7 @@ export function OfflineSales({
   const isOfflineMode = useOfflineScreenMode();
   const invoices = useQuery<SyncedInvoice>(
     `SELECT id, invoice_number, invoice_date, party_name, payment_type,
-            total_amount, amount_paid, balance_due
+            total_amount, amount_paid, balance_due, created_from_offline
      FROM invoices
      WHERE tenant_id = ? AND deleted_at IS NULL
      ORDER BY invoice_date DESC, invoice_number DESC
@@ -124,6 +125,9 @@ export function OfflineSales({
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium">#{invoice.invoice_number}</p>
                         <SyncBadge status="synced" />
+                        {invoice.created_from_offline ? (
+                          <Badge variant="outline">Synced from offline</Badge>
+                        ) : null}
                         {isPaid ? (
                           <Badge variant="outline" className="border-green-300 text-green-700 dark:border-green-700 dark:text-green-400">
                             Paid

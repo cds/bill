@@ -18,6 +18,7 @@ type OfflineParty = {
   type: string;
   balance: number | null;
   sync_status: 'pending' | 'synced' | 'rejected';
+  created_from_offline: number | boolean | null;
 };
 
 export function OfflineParties({
@@ -32,7 +33,8 @@ export function OfflineParties({
 
   const parties = useQuery<OfflineParty>(
     `SELECT p.id, p.name, p.billing_name, p.phone, p.address, p.type, p.balance,
-            COALESCE(s.status, 'synced') AS sync_status
+            COALESCE(s.status, 'synced') AS sync_status,
+            CASE WHEN p.created_from_offline = 1 THEN 1 ELSE 0 END AS created_from_offline
      FROM parties p
      LEFT JOIN party_sync_status s ON s.id = p.id
      WHERE p.tenant_id = ? AND p.deleted_at IS NULL
@@ -114,6 +116,9 @@ export function OfflineParties({
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate font-medium">{party.billing_name || party.name}</p>
                       <SyncBadge status={party.sync_status} />
+                      {party.created_from_offline ? (
+                        <SyncBadge status="synced" label="Synced from offline" />
+                      ) : null}
                     </div>
                     <p className="text-sm capitalize text-muted-foreground">
                       {party.type}{party.phone ? ` · ${party.phone}` : ''}

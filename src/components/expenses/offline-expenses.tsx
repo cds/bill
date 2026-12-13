@@ -18,6 +18,7 @@ type OfflineExpense = {
   created_at: string;
   sync_status: 'pending' | 'synced' | 'rejected';
   sync_error: string | null;
+  created_from_offline: number | boolean | null;
 };
 
 const EMPTY_EXPENSES: OfflineExpense[] = [];
@@ -32,7 +33,7 @@ export function OfflineExpenses({ tenantId }: { tenantId: string }) {
             COALESCE(s.payment_mode, e.payment_mode) AS payment_mode,
             COALESCE(s.notes, e.notes) AS notes,
             COALESCE(s.created_at, e.created_at) AS created_at,
-            s.status AS sync_status, s.error AS sync_error
+            s.status AS sync_status, s.error AS sync_error, 1 AS created_from_offline
      FROM expense_sync_status s
      LEFT JOIN expenses e ON e.id = s.id
      WHERE s.tenant_id = ? AND COALESCE(s.category, e.category) IS NOT NULL
@@ -42,7 +43,7 @@ export function OfflineExpenses({ tenantId }: { tenantId: string }) {
 
   const syncedExpenses = useQuery<OfflineExpense>(
     `SELECT id, date, category, amount, payment_status, payment_mode, notes, created_at,
-            'synced' AS sync_status, NULL AS sync_error
+            'synced' AS sync_status, NULL AS sync_error, created_from_offline
      FROM expenses
      WHERE tenant_id = ? AND deleted_at IS NULL
        AND id NOT IN (SELECT id FROM expense_sync_status WHERE tenant_id = ?)
@@ -114,6 +115,9 @@ export function OfflineExpenses({ tenantId }: { tenantId: string }) {
                             : 'Synced'
                       }
                     />
+                    {expense.created_from_offline ? (
+                      <SyncBadge status="synced" label="Synced from offline" />
+                    ) : null}
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {formatDate(expense.date)} · {expense.payment_mode}

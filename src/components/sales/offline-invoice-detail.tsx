@@ -1,11 +1,11 @@
 'use client';
 
 import { useQuery } from '@powersync/react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
-import { Badge } from '@/components/ui/badge';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { SyncBadge } from '@/components/powersync/sync-badge';
@@ -28,6 +28,9 @@ type SyncedInvoice = {
   created_at: string;
   deleted_at: string | null;
   deleted_reason: string | null;
+  created_from_offline: boolean | number | null;
+  offline_operation_id: string | null;
+  offline_payload_snapshot: string | Record<string, unknown> | null;
 };
 
 type SyncedInvoiceItem = {
@@ -56,7 +59,59 @@ type LocalOfflineInvoice = {
   sync_status: string;
   sync_error: string | null;
   server_invoice_number: number | null;
+  server_invoice_id: string | null;
 };
+
+function getOfflineInvoiceMismatches(
+  localInvoice: LocalOfflineInvoice,
+  syncedInvoice: SyncedInvoice,
+  syncedItems: SyncedInvoiceItem[],
+) {
+  let payload: Record<string, unknown>;
+  try {
+    payload = typeof syncedInvoice.offline_payload_snapshot === 'string'
+      ? JSON.parse(syncedInvoice.offline_payload_snapshot) as Record<string, unknown>
+      : syncedInvoice.offline_payload_snapshot ?? {};
+  } catch {
+    return ['Offline snapshot could not be read'];
+  }
+
+  const mismatches: string[] = [];
+  if (payload.party_name !== syncedInvoice.party_name) mismatches.push('Customer name differs');
+  if (payload.invoice_date !== syncedInvoice.invoice_date) mismatches.push('Invoice date differs');
+  if (Math.abs(localInvoice.estimated_total - syncedInvoice.total_amount) > 0.01) {
+    mismatches.push('Invoice total differs');
+  }
+
+  const expectedItems = payload.items;
+  if (!Array.isArray(expectedItems)) {
+    mismatches.push('Offline invoice lines are missing');
+  } else {
+    if (expectedItems.length !== syncedItems.length) {
+      mismatches.push(`Line count differs (${expectedItems.length} offline / ${syncedItems.length} synced)`);
+    }
+    for (let index = 0; index < Math.min(expectedItems.length, syncedItems.length); index += 1) {
+      const expected = expectedItems[index];
+      const actual = syncedItems[index];
+      if (!expected || typeof expected !== 'object') {
+        mismatches.push(`Offline line ${index + 1} could not be read`);
+        continue;
+      }
+      const line = expected as Record<string, unknown>;
+      if (
+        line.item_name !== actual.item_name ||
+        line.unit !== actual.unit ||
+        Number(line.quantity) !== actual.quantity ||
+        Number(line.rate) !== actual.rate ||
+        Number(line.tax_percent ?? 0) !== actual.tax_percent ||
+        Number(line.discount_percent ?? 0) !== actual.discount_percent
+      ) {
+        mismatches.push(`Invoice line ${index + 1} differs`);
+      }
+    }
+  }
+  return mismatches;
+}
 
 export function OfflineInvoiceDetail({
   tenantId,
@@ -92,11 +147,12 @@ export function OfflineInvoiceDetail({
   );
 
   const localInvoiceQuery = useQuery<LocalOfflineInvoice>(
-    `SELECT i.*, s.status AS sync_status, s.error AS sync_error, s.server_invoice_number
+    `SELECT i.*, s.status AS sync_status, s.error AS sync_error,
+            s.server_invoice_number, s.server_invoice_id
      FROM offline_invoices i
      LEFT JOIN invoice_sync_status s ON s.id = i.id
-     WHERE i.id = ? AND i.tenant_id = ?`,
-    [invoiceId, tenantId],
+     WHERE (i.id = ? OR s.server_invoice_id = ?) AND i.tenant_id = ?`,
+    [invoiceId, invoiceId, tenantId],
   );
 
   const isLoading = syncedInvoiceQuery.isLoading || localInvoiceQuery.isLoading;
@@ -118,7 +174,7 @@ export function OfflineInvoiceDetail({
         <p className="text-sm text-muted-foreground">
           This invoice was not found in local offline storage on this device.
         </p>
-        <a
+        <Link
           href="/sales"
           className="inline-flex items-center text-sm font-medium underline"
           onClick={(e) => {
@@ -129,7 +185,7 @@ export function OfflineInvoiceDetail({
           }}
         >
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales
-        </a>
+        </Link>
       </div>
     );
   }
@@ -148,7 +204,7 @@ export function OfflineInvoiceDetail({
     return (
       <div className="mx-auto max-w-3xl space-y-6 pb-12">
         <div className="flex items-center justify-between print:hidden">
-          <a
+          <Link
             href="/sales"
             className="inline-flex items-center text-sm font-medium hover:underline"
             onClick={(e) => {
@@ -159,7 +215,7 @@ export function OfflineInvoiceDetail({
             }}
           >
             <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales
-          </a>
+          </Link>
           <Button variant="outline" size="sm" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" /> Print receipt
           </Button>
@@ -167,9 +223,12 @@ export function OfflineInvoiceDetail({
 
         <div className="flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300 print:hidden">
           <span className="font-medium">
-            Offline Invoice: Saved locally on this device · Queued for online sync
+            Offline sale · Saved locally on this device · Local ref {localInvoice.id.slice(0, 8)}
           </span>
-          <SyncBadge status="pending" label="Pending Sync" />
+          <SyncBadge
+            status={localInvoice.sync_status === 'rejected' ? 'rejected' : 'pending'}
+            label={localInvoice.sync_status === 'rejected' ? 'Rejected' : 'Pending Sync'}
+          />
         </div>
 
         <Card className="p-6 print:border-none print:p-0 print:shadow-none">
@@ -180,7 +239,11 @@ export function OfflineInvoiceDetail({
                 <p className="mt-1 text-xs text-muted-foreground">Sale Receipt</p>
               </div>
               <div className="text-right">
-                <SyncBadge status="pending" label="Pending sync" />
+                <span className="text-xs font-medium">Offline sale · {localInvoice.id.slice(0, 8)}</span>
+                <SyncBadge
+                  status={localInvoice.sync_status === 'rejected' ? 'rejected' : 'pending'}
+                  label={localInvoice.sync_status === 'rejected' ? 'Rejected' : 'Pending sync'}
+                />
                 <p className="mt-1 text-xs text-muted-foreground">{formatDate(localInvoice.invoice_date)}</p>
               </div>
             </div>
@@ -254,11 +317,14 @@ export function OfflineInvoiceDetail({
   // Handle synced server invoice
   const items = syncedItemsQuery.data;
   const isPaid = syncedInvoice.balance_due === 0;
+  const mismatchFields = localInvoice && syncedInvoice.created_from_offline
+    ? getOfflineInvoiceMismatches(localInvoice, syncedInvoice, items)
+    : [];
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 pb-12">
       <div className="flex items-center justify-between print:hidden">
-        <a
+        <Link
           href="/sales"
           className="inline-flex items-center text-sm font-medium hover:underline"
           onClick={(e) => {
@@ -269,7 +335,7 @@ export function OfflineInvoiceDetail({
           }}
         >
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales
-        </a>
+        </Link>
         <Button variant="outline" size="sm" onClick={() => window.print()}>
           <Printer className="mr-2 h-4 w-4" /> Print receipt
         </Button>
@@ -281,6 +347,14 @@ export function OfflineInvoiceDetail({
             <div>
               <h1 className="text-2xl font-bold tracking-tight">EATERA FOODS</h1>
               <p className="mt-1 text-xs text-muted-foreground">Tax Invoice / Receipt</p>
+              {syncedInvoice.created_from_offline ? (
+                <p className="mt-1 text-xs font-medium">Synced from offline</p>
+              ) : null}
+              {syncedInvoice.created_from_offline ? (
+                <p className="text-xs text-muted-foreground">
+                  Local ref {(syncedInvoice.offline_operation_id ?? localInvoice?.id ?? syncedInvoice.id).slice(0, 8)}
+                </p>
+              ) : null}
             </div>
             <div className="text-right">
               <p className="text-lg font-bold">#{syncedInvoice.invoice_number}</p>
@@ -395,6 +469,18 @@ export function OfflineInvoiceDetail({
           ) : null}
         </CardContent>
       </Card>
+      {mismatchFields.length > 0 ? (
+        <section
+          className="rounded-md border border-amber-500 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100"
+          role="alert"
+        >
+          <h2 className="font-semibold">Mismatch review required</h2>
+          <p className="mt-1">Compare this official invoice with its saved offline receipt before confirming.</p>
+          <ul className="mt-2 list-disc pl-5">
+            {mismatchFields.map((field) => <li key={field}>{field}</li>)}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

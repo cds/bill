@@ -2,9 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const createInvoice = vi.fn();
+const markInvoiceOrigin = vi.fn();
 
 vi.mock('@/app/api/invoices/route', () => ({
   POST: (...args: unknown[]) => createInvoice(...args),
+}));
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({ rpc: (...args: unknown[]) => markInvoiceOrigin(...args) }),
 }));
 
 function makeRequest(
@@ -24,6 +28,8 @@ function makeRequest(
 
 const offlineInvoice = {
   id: '550e8400-e29b-41d4-a716-446655440000',
+  operation_id: '550e8400-e29b-41d4-a716-446655440000',
+  source: 'offline',
   tenant_id: 'tenant-123',
   invoice_date: '2026-11-09',
   party_id: 'party-123',
@@ -38,6 +44,7 @@ const offlineInvoice = {
 describe('POST /api/offline/invoices', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    markInvoiceOrigin.mockResolvedValue({ error: null });
     createInvoice.mockResolvedValue(Response.json({
       id: 'server-invoice-123',
       invoice_number: 84,
@@ -77,6 +84,12 @@ describe('POST /api/offline/invoices', () => {
     expect(await forwardedRequest.json()).toMatchObject({
       party_name: offlineInvoice.party_name,
       items: offlineInvoice.items,
+    });
+    expect(markInvoiceOrigin).toHaveBeenCalledWith('mark_invoice_created_offline', {
+      p_tenant_id: offlineInvoice.tenant_id,
+      p_invoice_id: 'server-invoice-123',
+      p_operation_id: offlineInvoice.id,
+      p_payload: offlineInvoice,
     });
   });
 

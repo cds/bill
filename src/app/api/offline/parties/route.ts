@@ -24,10 +24,13 @@ export async function POST(request: Request) {
   const phone = candidate.phone;
   const address = candidate.address;
   const type = candidate.type;
+  const operationId = candidate.operation_id;
 
   if (
     typeof id !== 'string' ||
     !UUID_PATTERN.test(id) ||
+    candidate.source !== 'offline' ||
+    operationId !== id ||
     typeof submittedTenantId !== 'string' ||
     submittedTenantId !== tenantId ||
     typeof name !== 'string' ||
@@ -45,14 +48,31 @@ export async function POST(request: Request) {
   }
 
   // Idempotency: Check if this party ID already exists
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from('parties')
-    .select('id, name')
+    .select('*')
     .eq('id', id)
     .eq('tenant_id', tenantId)
     .maybeSingle();
 
+  if (lookupError) {
+    console.error('Failed to verify duplicate offline party:', lookupError);
+    return NextResponse.json({ error: 'Unable to verify party retry' }, { status: 500 });
+  }
+
   if (existing) {
+    const snapshot = existing.offline_payload_snapshot;
+    if (
+      !existing.created_from_offline ||
+      existing.offline_operation_id !== id ||
+      !snapshot ||
+      typeof snapshot !== 'object' ||
+      ['name', 'billing_name', 'phone', 'address', 'type'].some((field) => (
+        (snapshot as Record<string, unknown>)[field] !== candidate[field]
+      ))
+    ) {
+      return NextResponse.json({ error: 'Party ID already exists but was not created by this offline operation' }, { status: 409 });
+    }
     return NextResponse.json({ party: existing, duplicate: true }, { status: 200 });
   }
 
@@ -67,6 +87,10 @@ export async function POST(request: Request) {
       address: typeof address === 'string' && address.trim() ? address.trim() : null,
       type: type || 'customer',
       balance: 0,
+      created_from_offline: true,
+      offline_operation_id: id,
+      offline_payload_snapshot: candidate,
+      offline_synced_at: new Date().toISOString(),
     }])
     .select()
     .single();

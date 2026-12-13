@@ -2,10 +2,26 @@
 
 import { useSyncStream, useStatus } from '@powersync/react';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { DashboardTenantShell } from './dashboard-tenant-shell';
 import { getSyncMode, subscribeSyncMode } from '@/lib/powersync/sync-mode';
 
 const OFFLINE_CACHE_NAME = 'bill-app-shell-v6';
+
+const OFFLINE_PRIORITY_ROUTES = [
+  '/',
+  '/items',
+  '/sales',
+  '/sales/new',
+  '/parties',
+  '/expenses',
+  '/sync',
+  '/reports',
+  '/reports/sales',
+  '/reports/stock',
+  '/reports/parties',
+  '/reports/expenses',
+] as const;
 
 function subscribeToNetwork(callback: () => void) {
   window.addEventListener('online', callback);
@@ -34,8 +50,26 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
   const status = useStatus();
   const syncMode = useSyncExternalStore(subscribeSyncMode, getSyncMode, () => 'online');
   const isOnline = useSyncExternalStore(subscribeToNetwork, getNetworkStatus, () => false);
+  const router = useRouter();
   const [offlineShellReady, setOfflineShellReady] = useState(false);
   const [offlineShellError, setOfflineShellError] = useState<string | null>(null);
+  const [prefetchProgress, setPrefetchProgress] = useState(0);
+
+  useEffect(() => {
+    if (!isOnline || syncMode !== 'online') return;
+
+    let active = true;
+    for (const route of OFFLINE_PRIORITY_ROUTES) {
+      router.prefetch(route);
+    }
+    window.queueMicrotask(() => {
+      if (active) setPrefetchProgress(OFFLINE_PRIORITY_ROUTES.length);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isOnline, router, syncMode]);
 
   useEffect(() => {
     let active = true;
@@ -70,7 +104,8 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
   }, []);
 
   const dataReady = streamStatus?.subscription.hasSynced === true;
-  if (offlineShellReady && dataReady) {
+  const priorityRoutesReady = prefetchProgress === OFFLINE_PRIORITY_ROUTES.length;
+  if (offlineShellReady && dataReady && priorityRoutesReady) {
     return (
       <p className="border-b px-4 py-1.5 text-[11px] leading-4 text-muted-foreground" role="status">
         Offline core screens and tenant data are ready
@@ -97,7 +132,9 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
         ? 'The offline app shell is ready, but tenant data is not fully synced yet.'
         : syncMode === 'local'
           ? 'Sync is paused. Enable online sync to prepare tenant data.'
-          : `Preparing tenant data… ${dataPercentage ?? 0}%`;
+          : !priorityRoutesReady
+            ? `Preparing tenant data… ${dataPercentage ?? 0}% · Prefetching priority routes… ${prefetchProgress}/${OFFLINE_PRIORITY_ROUTES.length}`
+            : `Preparing tenant data… ${dataPercentage ?? 0}%`;
 
   return (
     <div className="border-b px-4 py-1.5" aria-live="polite">
@@ -113,6 +150,20 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
         <div
           className="h-full bg-primary transition-[width] duration-300"
           style={{ width: offlineShellReady ? '100%' : '0%' }}
+        />
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Prefetching priority offline routes"
+        aria-valuemin={0}
+        aria-valuemax={OFFLINE_PRIORITY_ROUTES.length}
+        aria-valuetext={`${prefetchProgress} of ${OFFLINE_PRIORITY_ROUTES.length} priority routes queued`}
+        aria-valuenow={prefetchProgress}
+        className="mt-1 h-1 overflow-hidden rounded-sm bg-muted"
+      >
+        <div
+          className="h-full bg-primary transition-[width] duration-300"
+          style={{ width: `${(prefetchProgress / OFFLINE_PRIORITY_ROUTES.length) * 100}%` }}
         />
       </div>
       <div

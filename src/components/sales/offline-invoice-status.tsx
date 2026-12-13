@@ -88,14 +88,17 @@ export function OfflineInvoiceStatusList({ tenantId }: { tenantId: string }) {
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-sm">{invoice.party_name}</span>
-                <SyncBadge status={invoice.sync_status} />
+                <SyncBadge
+                  status={invoice.sync_status}
+                  label={invoice.sync_status === 'synced' ? 'Synced from offline' : undefined}
+                />
                 {invoice.sync_status === 'synced' && invoice.server_invoice_number !== null ? (
                   <Badge variant="outline">Invoice #{invoice.server_invoice_number}</Badge>
                 ) : null}
               </div>
               <p className="text-sm text-muted-foreground">
                 {formatDate(invoice.invoice_date)} · Estimated total {formatCurrency(invoice.estimated_total)}
-                {invoice.sync_status !== 'synced' ? ` · Local ref ${invoice.id.slice(0, 8)}` : ''}
+                {` · Local ref ${invoice.id.slice(0, 8)}`}
               </p>
               {invoice.sync_status === 'rejected' ? (
                 <p className="text-sm text-destructive">

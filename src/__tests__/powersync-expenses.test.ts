@@ -94,6 +94,14 @@ describe('PowerSync offline expenses', () => {
       'cash',
       'Generator',
       expect.any(String),
+      EXPENSE_ID,
+      JSON.stringify({
+        date: expenseData.date,
+        category: expenseData.category,
+        amount: expenseData.amount,
+        payment_mode: 'cash',
+        notes: expenseData.notes,
+      }),
     ]);
     expect(execute.mock.calls[1][0]).toContain("'pending'");
     expect(execute.mock.calls[1][1]).toEqual([
@@ -120,6 +128,8 @@ describe('PowerSync offline expenses', () => {
       redirect: 'manual',
       body: JSON.stringify({
         id: EXPENSE_ID,
+        operation_id: EXPENSE_ID,
+        source: 'offline',
         tenant_id: TENANT_ID,
         date: expenseData.date,
         category: expenseData.category,

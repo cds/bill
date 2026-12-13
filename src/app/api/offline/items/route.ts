@@ -26,10 +26,13 @@ export async function POST(request: Request) {
   const openingStock = candidate.opening_stock;
   const lowStockThreshold = candidate.low_stock_threshold;
   const hsnCode = candidate.hsn_code;
+  const operationId = candidate.operation_id;
 
   if (
     typeof id !== 'string' ||
     !UUID_PATTERN.test(id) ||
+    candidate.source !== 'offline' ||
+    operationId !== id ||
     typeof submittedTenantId !== 'string' ||
     submittedTenantId !== tenantId ||
     typeof name !== 'string' ||
@@ -49,18 +52,33 @@ export async function POST(request: Request) {
   }
 
   // Idempotency: Check if this item ID already exists
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from('items')
-    .select('id, name')
+    .select('*')
     .eq('id', id)
     .eq('tenant_id', tenantId)
     .maybeSingle();
 
-  if (existing) {
-    return NextResponse.json({ item: existing, duplicate: true }, { status: 200 });
+  if (lookupError) {
+    console.error('Failed to verify duplicate offline item:', lookupError);
+    return NextResponse.json({ error: 'Unable to verify item retry' }, { status: 500 });
   }
 
   const stockVal = typeof openingStock === 'number' && Number.isFinite(openingStock) ? openingStock : 0;
+  if (existing) {
+    const snapshot = existing.offline_payload_snapshot;
+    if (
+      !existing.created_from_offline ||
+      existing.offline_operation_id !== id ||
+      !snapshot ||
+      typeof snapshot !== 'object' ||
+      ['name', 'unit', 'sale_price', 'purchase_price', 'opening_stock', 'low_stock_threshold', 'hsn_code']
+        .some((field) => (snapshot as Record<string, unknown>)[field] !== candidate[field])
+    ) {
+      return NextResponse.json({ error: 'Item ID already exists but was not created by this offline operation' }, { status: 409 });
+    }
+    return NextResponse.json({ item: existing, duplicate: true }, { status: 200 });
+  }
 
   const { data, error } = await supabase
     .from('items')
@@ -75,6 +93,10 @@ export async function POST(request: Request) {
       current_stock: stockVal,
       low_stock_threshold: typeof lowStockThreshold === 'number' && Number.isFinite(lowStockThreshold) ? lowStockThreshold : null,
       hsn_code: typeof hsnCode === 'string' && hsnCode.trim() ? hsnCode.trim() : null,
+      created_from_offline: true,
+      offline_operation_id: id,
+      offline_payload_snapshot: candidate,
+      offline_synced_at: new Date().toISOString(),
     }])
     .select()
     .single();

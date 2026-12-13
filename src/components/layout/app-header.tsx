@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings } from 'lucide-react';
+import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -46,6 +46,7 @@ export function AppHeader({
     { href: '/parties', label: 'Parties', icon: Users },
     { href: '/expenses', label: 'Expenses', icon: Receipt },
     { href: '/reports', label: 'Reports', icon: Receipt },
+    { href: '/sync', label: 'Offline Sync', icon: RefreshCw },
   ];
   
   // If tenant_admin, give them the admin links

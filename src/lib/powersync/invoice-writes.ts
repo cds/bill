@@ -143,6 +143,8 @@ export async function retryOfflineInvoice(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       id: invoice.id,
+      operation_id: invoice.id,
+      source: 'offline',
       tenant_id: invoice.tenant_id,
       invoice_date: invoice.invoice_date,
       party_id: invoice.party_id,

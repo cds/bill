@@ -75,6 +75,8 @@ describe('PowerSync offline items and parties upload', () => {
       }),
       body: JSON.stringify({
         id: ITEM_ID,
+        operation_id: ITEM_ID,
+        source: 'offline',
         tenant_id: TENANT_ID,
         name: 'Mustard Oil 1L',
         unit: 'Ltr',
@@ -160,6 +162,8 @@ describe('PowerSync offline items and parties upload', () => {
       }),
       body: JSON.stringify({
         id: PARTY_ID,
+        operation_id: PARTY_ID,
+        source: 'offline',
         tenant_id: TENANT_ID,
         name: 'Sharma Traders',
         billing_name: 'Sharma Traders Pvt Ltd',
