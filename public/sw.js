@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bill-app-shell-v6';
+const CACHE_NAME = 'bill-app-shell-v7';
 const SHELL_ASSETS = [
   '/offline.html',
   '/offline-shell.css',
