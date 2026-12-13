@@ -108,13 +108,38 @@ describe('offline service worker shell', () => {
     expect(harness.entries.has(`${origin}/offline.html`)).toBe(true);
   });
 
+  it('pre-caches immutable chunks referenced by the offline app JavaScript', async () => {
+    const harness = createServiceWorkerHarness();
+    harness.setFetch(vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const pathname = new URL(url, origin).pathname;
+      if (pathname === '/offline') {
+        return new Response('<script src="/_next/static/chunks/offline.js"></script>', {
+          headers: { 'Content-Type': 'text/html' },
+        });
+      }
+      if (pathname === '/_next/static/chunks/offline.js') {
+        return new Response('import("/_next/static/immutable/chunks/2zwr3c_y4elzu.js")', {
+          headers: { 'Content-Type': 'application/javascript' },
+        });
+      }
+      return new Response('offline screen chunk', {
+        headers: { 'Content-Type': 'application/javascript' },
+      });
+    }) as unknown as typeof fetch);
+
+    await runInstall(harness.listeners);
+
+    expect(harness.entries.has(`${origin}/_next/static/immutable/chunks/2zwr3c_y4elzu.js`)).toBe(true);
+  });
+
   it('does not retain a partial cache or activate when offline entry precaching fails', async () => {
     const harness = createServiceWorkerHarness();
     harness.setFetch(vi.fn(async () => { throw new Error('offline entry unavailable'); }) as unknown as typeof fetch);
 
     await expect(runInstall(harness.listeners)).rejects.toThrow('offline entry unavailable');
 
-    expect(harness.caches.delete).toHaveBeenCalledWith('bill-app-shell-v5');
+    expect(harness.caches.delete).toHaveBeenCalledWith('bill-app-shell-v6');
     expect(harness.entries.size).toBe(0);
   });
 

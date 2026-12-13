@@ -5,6 +5,7 @@ import type { PowerSyncDatabase } from '@powersync/web';
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { getPowerSyncDatabase } from './client';
 import { getSyncMode, subscribeSyncMode } from './sync-mode';
 
 type PowerSyncProviderProps = {
@@ -17,16 +18,11 @@ type PowerSyncConnectionProviderProps = PowerSyncProviderProps & {
   initializeDatabase: (tenantId: string) => Promise<PowerSyncDatabase>;
 };
 
-async function loadPowerSyncDatabase(tenantId: string) {
-  const { getPowerSyncDatabase } = await import('./client');
-  return getPowerSyncDatabase(tenantId);
-}
-
 export function PowerSyncProvider(props: PowerSyncProviderProps) {
   return (
     <PowerSyncConnectionProvider
       {...props}
-      initializeDatabase={loadPowerSyncDatabase}
+      initializeDatabase={getPowerSyncDatabase}
     />
   );
 }

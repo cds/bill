@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { DashboardTenantShell } from './dashboard-tenant-shell';
 import { getSyncMode, subscribeSyncMode } from '@/lib/powersync/sync-mode';
 
-const OFFLINE_CACHE_NAME = 'bill-app-shell-v5';
+const OFFLINE_CACHE_NAME = 'bill-app-shell-v6';
 
 function subscribeToNetwork(callback: () => void) {
   window.addEventListener('online', callback);
@@ -73,7 +73,7 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
   if (offlineShellReady && dataReady) {
     return (
       <p className="border-b px-4 py-1.5 text-[11px] leading-4 text-muted-foreground" role="status">
-        Offline app and tenant data are ready
+        Offline core screens and tenant data are ready
       </p>
     );
   }

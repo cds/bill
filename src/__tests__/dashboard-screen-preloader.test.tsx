@@ -122,7 +122,7 @@ describe('dashboard offline screen preloader', () => {
       await new Promise((resolve) => window.setTimeout(resolve, 10));
     });
 
-    expect(container.textContent).toContain('Offline app and tenant data are ready');
+    expect(container.textContent).toContain('Offline core screens and tenant data are ready');
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
     expect(container.querySelector('[role="status"]')).not.toBeNull();
   });
@@ -144,6 +144,6 @@ describe('dashboard offline screen preloader', () => {
     });
 
     expect(container.textContent).toContain('The offline app shell is not cached on this device.');
-    expect(container.textContent).not.toContain('Offline app and tenant data are ready');
+    expect(container.textContent).not.toContain('Offline core screens and tenant data are ready');
   });
 });

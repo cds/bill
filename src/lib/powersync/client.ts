@@ -8,6 +8,7 @@ import { createClient as createSupabaseClient } from '@/lib/supabase/client';
 import { SupabasePowerSyncConnector } from './connector';
 import { persistOfflineTenantSelection } from './offline-storage';
 import { powerSyncSchema } from './schema';
+import { getSyncMode } from './sync-mode';
 
 const databases = new Map<string, Promise<PowerSyncDatabase>>();
 
@@ -53,7 +54,6 @@ export async function getPowerSyncDatabase(tenantId: string) {
 
       // Start remote sync in the background unless the user previously
       // chose Local-only mode — errors are surfaced via status listener.
-      const { getSyncMode } = await import('./sync-mode');
       if (getSyncMode() !== 'local') {
         database.connect(new SupabasePowerSyncConnector()).catch((err) => {
           console.warn('[PowerSync] Background sync connection failed:', err);

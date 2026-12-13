@@ -197,9 +197,9 @@ the route/action behavior when those implementations change.
 
 - The dashboard layout now owns a persistent PowerSync tenant-stream preload shell, so route navigation keeps one shared offline database context.
 - A generic static `/offline` client entry resolves the saved local session and tenant, then renders the existing PowerSync-backed core screens without server route lookups.
-- The service worker caches `/offline` and its static assets only; it does not cache authenticated dashboard navigation HTML. Failed navigations redirect to `/offline` with the requested path retained.
+- The service worker caches `/offline` and its referenced static assets only; it does not cache authenticated dashboard navigation HTML. Failed navigations redirect to `/offline` with the requested path retained. The generic offline client statically includes its supported core screens and PowerSync database client so their JavaScript is loaded with the offline entry instead of waiting for a later lazy-chunk request.
 - Service-worker installation does not activate unless the offline entry and discovered static assets are cached successfully. A failed install removes its partial cache.
-- Loading progress distinguishes the verified offline-entry cache from the PowerSync tenant-stream download. Readiness requires both the cached entry and a completed initial tenant sync; route-prefetch calls are not counted as proof.
+- Loading progress distinguishes the verified offline-entry cache from the PowerSync tenant-stream download. Readiness requires both the cached entry (including its referenced screen assets) and a completed initial tenant sync. This covers the supported screens inside `/offline`, not authenticated dashboard route HTML or server-rendered route data; route-prefetch calls are not counted as proof.
 - First-time PowerSync sync defaults to Online. An explicit Local-only selection remains saved and pauses remote synchronization.
 - Dashboard, BottomNav, and Reports links now allow Next.js route prefetching instead of disabling it.
 - Sales, Stock, Party, and Expense report routes now use the existing PowerSync `OfflineReports` UI instead of server-only Supabase reads.
