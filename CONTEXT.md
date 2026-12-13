@@ -196,12 +196,15 @@ the route/action behavior when those implementations change.
 ### Implemented
 
 - The dashboard layout now owns a persistent PowerSync tenant-stream preload shell, so route navigation keeps one shared offline database context.
-- A loading/progress bar appears below the application header while the `tenant_data` stream and dashboard route bundles are being prepared.
-- The bar reports real PowerSync download progress, route preload progress, offline/local-only states, an error state, and an "Offline screens ready" completion state.
+- A generic static `/offline` client entry resolves the saved local session and tenant, then renders the existing PowerSync-backed core screens without server route lookups.
+- The service worker caches `/offline` and its static assets only; it does not cache authenticated dashboard navigation HTML. Failed navigations redirect to `/offline` with the requested path retained.
+- Service-worker installation does not activate unless the offline entry and discovered static assets are cached successfully. A failed install removes its partial cache.
+- Loading progress distinguishes the verified offline-entry cache from the PowerSync tenant-stream download. Readiness requires both the cached entry and a completed initial tenant sync; route-prefetch calls are not counted as proof.
 - First-time PowerSync sync defaults to Online. An explicit Local-only selection remains saved and pauses remote synchronization.
 - Dashboard, BottomNav, and Reports links now allow Next.js route prefetching instead of disabling it.
 - Sales, Stock, Party, and Expense report routes now use the existing PowerSync `OfflineReports` UI instead of server-only Supabase reads.
-- Core list/detail/create flows for Items, Parties, Sales, Invoices, and Expenses continue to use PowerSync-backed local components.
+- The `/offline` entry renders the dashboard, item/party lists and details, sales list/details/new-sale form, expenses, and reports from local PowerSync data.
+- Offline creation of items, parties, invoices, and expenses uses the existing local queues. The offline entry is excluded from middleware; tenant data remains scoped by the signed-in user's local session and PowerSync stream authorization.
 - Admin has a separate Dashboard return button in the header on both desktop and mobile.
 - Focused Vitest coverage verifies the default sync mode, server-rendered status label, tenant stream subscription, real download progress, route prefetch coverage, and ready state.
 
@@ -217,9 +220,10 @@ the route/action behavior when those implementations change.
 ### Offline Boundary
 
 - PowerSync preloads synced tenant business data: items, parties, invoices, invoice items, and expenses.
-- Dynamic IDs that have not been opened before still require an online route lookup or need their own entity-level preload; once a route/data component has been loaded, PowerSync can keep its associated entity local.
+- The generic `/offline` entry can resolve dynamic item, party, and invoice IDs against the local PowerSync database; records outside the synced dataset show a not-found/local-data state.
 - Team membership and audit-log screens remain server-backed because their tables are not yet included in the tenant PowerSync stream/schema.
-- Edit-sale offline support remains limited to the existing local-first/new-sale behavior. Editing an already-synced invoice is intentionally online-only until an offline edit mutation is implemented.
+- Offline edits/deletes for items and parties, stock adjustments, and edits/voids of existing invoices are not implemented. Do not queue these against existing APIs until duplicate-safe transactional server operations and conflict recovery are available.
+- The tenant stream still syncs all active invoice/expense history. A user-configurable history range and staged history sync are not implemented; they require a matching PowerSync Sync Stream deployment as well as client parameters.
 - Admin management routes are online control-plane screens and should not be represented as local tenant business data.
 
 ### Optimization Methods
@@ -252,8 +256,8 @@ This is a static-code audit, not a substitute for browser or production tracing.
 
 | Issue | Evidence | Fix plan | Acceptance target |
 |---|---|---|---|
-| Unmeasured "preload complete" state | The preloader increments route progress when `router.prefetch()` is called, not when Next.js confirms route data and JavaScript chunks are cached. | Change route preloading to track Next.js route completion, browser cache readiness, or a verified cache fetch for `_next/static` chunks. Keep only data-stream readiness as the offline guarantee. | A route marked ready must have loaded successfully in a controlled offline navigation test. |
-| Eager prefetching of 13 routes | The dashboard layout currently calls `prefetch()` for every route immediately, including Admin, Team, Logs, all reports, and edit/new screens. | Prioritize `/items`, `/sales`, `/sales/new`, `/parties`, and `/expenses`; prefetch Reports and role-only routes only for authorized users or after idle time. | Initial dashboard network load does not regress by more than 10% in the common worker/user path. |
+| Offline readiness not yet measured on target devices | Readiness now requires the `/offline` entry in the active v5 cache plus the PowerSync tenant stream's initial sync; production localhost smoke verified redirects and the cached shell, but not signed-in tenant data on target devices. | Run cold-launch and direct-route offline tests with a signed-in pilot account on supported browsers; record preparation time and storage use. | Core screens reopen from local data after cold launch, with no private navigation HTML in Cache Storage. |
+| Offline entry bundle size not measured | `/offline` statically imports the core local-first screens so all required UI assets can be cached together. | Measure the production route bundle and split heavy report/PDF code only if it preserves verified offline asset coverage. | Common offline screens open without fetching uncached JavaScript; initial install/download remains within the agreed device budget. |
 | Party report page retains legacy server implementation | [src/app/(dashboard)/reports/parties/page.tsx](src/app/(dashboard)/reports/parties/page.tsx) still contains server imports and a large unreachable legacy page below the offline wrapper. | Remove all legacy imports, server queries, and unreachable JSX; keep one small PowerSync route wrapper. | TypeScript/ESLint has no unused legacy imports and the route diff contains only the wrapper. |
 | Mixed sync/preload timers and intervals | PowerSync provider polling runs every 2 seconds, the pending-sync flow polls every 500 ms, and route-ready UI uses timers. | Replace polling where listener-based status is available; remove duplicated provider/status polling; centralize pending-crud state. | No 500 ms or 2 second polling remains unless a specific testable requirement requires it. |
 | No bundle/cache measurements | The app has no bundle report or route-level performance baseline. | Add Next bundle analysis, route chunk size tracking, and Core Web Vitals recording for dashboard/list/detail/report routes. | CI records bundle and route budgets, and a baseline report is stored in the repo or release notes. |
@@ -276,7 +280,7 @@ This is a static-code audit, not a substitute for browser or production tracing.
 | Repeated local data transformations | Dashboard and reports repeatedly filter/reduce the same arrays on every render. | Compute derived data in one memoized or query-level block and avoid recomputation across child rerenders. | React dev tooling shows no avoidable repeated full-array reductions on unrelated state changes. |
 | Broad Supabase projections | Several routes/actions use `select('*')` or return full audit/admin records. | Replace broad projections with explicit columns required by UI; hide sensitive fields not needed client-side. | No high-volume list route requires full-row JSON payloads. |
 | Supabase/PowerSync initialization duplication | Tenant resolution and offline tenant persistence call browser auth/Supabase independently in layout, shell, and provider. | Centralize tenant/session resolution and pass resolved tenant/auth state through a small context or hook. | One session lookup per dashboard boot; tenant changes invalidate only the tenant database/provider slice. |
-| Service Worker cache can become stale | Navigation responses are cache-first-on-fallback and the app shell/cache name is manually versioned. | Add cache-size limits, revalidation strategy, stale-assets cleanup, and a cache manifest for route/chunk dependencies. | A deployment invalidates old app-shell/chunks predictably; no stale Next route manifest is served. |
+| Service Worker cache can become stale | The worker cache name is manually versioned and the generic offline shell is refreshed after successful navigations. | Add cache-size limits and a build-generated asset manifest; keep old static bundles only while an open offline shell may still reference them. | A deployment updates offline assets predictably without serving mismatched shell/chunk versions. |
 | Missing performance budgets | No Lighthouse/Core Web Vitals or PowerSync timing instrumentation is currently documented. | Add LCP, INP, CLS, first database init, first sync, route cache hit, and offline navigation metrics. | P75 budgets are recorded for dashboard, list, detail, and report views in CI or analytics. |
 
 ### Suggested Fix Order

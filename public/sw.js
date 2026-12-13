@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bill-app-shell-v4';
+const CACHE_NAME = 'bill-app-shell-v5';
 const SHELL_ASSETS = [
   '/offline.html',
   '/offline-shell.css',
@@ -8,19 +8,14 @@ const SHELL_ASSETS = [
 ];
 
 async function cacheAppShell(cache) {
-  // Cache the root dashboard shell and its static assets for offline boot.
-  const response = await fetch('/');
+  // Cache only the generic offline entry, never tenant-specific route HTML.
+  const response = await fetch('/offline');
   if (!response.ok) {
     throw new Error(`Failed to cache the app shell (${response.status}).`);
   }
 
   const html = await response.text();
-  await cache.put('/', new Response(html, {
-    headers: {
-      'Content-Type': response.headers.get('Content-Type') ?? 'text/html; charset=utf-8',
-    },
-  }));
-  await cache.put('/index.html', new Response(html, {
+  await cache.put('/offline', new Response(html, {
     headers: {
       'Content-Type': response.headers.get('Content-Type') ?? 'text/html; charset=utf-8',
     },
@@ -79,11 +74,11 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME)
       .then(async (cache) => {
         await cache.addAll(SHELL_ASSETS);
-        try {
-          await cacheAppShell(cache);
-        } catch (error) {
-          console.error('Failed to precache app shell:', error);
-        }
+        await cacheAppShell(cache);
+      })
+      .catch(async (error) => {
+        await caches.delete(CACHE_NAME);
+        throw error;
       })
       .then(() => self.skipWaiting()),
   );
@@ -113,14 +108,8 @@ self.addEventListener('fetch', (event) => {
     const navigationResponse = fetch(request);
     event.waitUntil(
       navigationResponse
-        .then(async (response) => {
-          if (!response.ok) return;
+        .then(async () => {
           const cache = await caches.open(CACHE_NAME);
-          try {
-            await cache.put(request, response.clone());
-          } catch {
-            // ignore
-          }
           try {
             await cacheAppShell(cache);
           } catch (error) {
@@ -132,15 +121,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       navigationResponse.catch(async () => {
         const cache = await caches.open(CACHE_NAME);
-        const shell = await cache.match(request, { ignoreSearch: true })
-          || await cache.match(requestUrl.pathname, { ignoreSearch: true })
-          || await cache.match('/')
-          || await cache.match('/index.html')
-          || await caches.match('/offline.html');
-        if (!shell) {
-          throw new Error('Offline shell is not available in the service worker cache.');
+        if (requestUrl.pathname !== '/offline' && await cache.match('/offline')) {
+          const target = new URL('/offline', self.location.origin);
+          target.searchParams.set('route', `${requestUrl.pathname}${requestUrl.search}`);
+          return Response.redirect(target.href, 302);
         }
-        return shell;
+        return await cache.match('/offline') || await caches.match('/offline.html') || Promise.reject(
+          new Error('Offline shell is not available in the service worker cache.'),
+        );
       }),
     );
     return;

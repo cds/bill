@@ -2,25 +2,10 @@
 
 import { useSyncStream, useStatus } from '@powersync/react';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import { DashboardTenantShell } from './dashboard-tenant-shell';
 import { getSyncMode, subscribeSyncMode } from '@/lib/powersync/sync-mode';
 
-export const OFFLINE_PRELOAD_ROUTES = [
-  '/',
-  '/items',
-  '/sales',
-  '/sales/new',
-  '/parties',
-  '/expenses',
-  '/reports',
-  '/reports/sales',
-  '/reports/stock',
-  '/reports/parties',
-  '/reports/expenses',
-  '/team',
-  '/logs',
-] as const;
+const OFFLINE_CACHE_NAME = 'bill-app-shell-v5';
 
 function subscribeToNetwork(callback: () => void) {
   window.addEventListener('online', callback);
@@ -42,7 +27,6 @@ export function useOfflineScreenMode() {
 }
 
 export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
-  const router = useRouter();
   const streamStatus = useSyncStream({
     name: 'tenant_data',
     parameters: { tenant_id: tenantId },
@@ -50,66 +34,101 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
   const status = useStatus();
   const syncMode = useSyncExternalStore(subscribeSyncMode, getSyncMode, () => 'online');
   const isOnline = useSyncExternalStore(subscribeToNetwork, getNetworkStatus, () => false);
-  const [preloadedRoutes, setPreloadedRoutes] = useState(0);
-  const [showReady, setShowReady] = useState(false);
+  const [offlineShellReady, setOfflineShellReady] = useState(false);
+  const [offlineShellError, setOfflineShellError] = useState<string | null>(null);
 
   useEffect(() => {
-    for (const route of OFFLINE_PRELOAD_ROUTES) {
-      try {
-        router.prefetch(route);
-      } catch {
-        // Continue preloading the remaining routes.
-      }
+    let active = true;
+    if (!('serviceWorker' in navigator) || !('caches' in window)) {
       window.queueMicrotask(() => {
-        setPreloadedRoutes((current) => Math.min(current + 1, OFFLINE_PRELOAD_ROUTES.length));
+        if (active) setOfflineShellError('Offline app storage is not supported in this browser.');
       });
+      return () => {
+        active = false;
+      };
     }
-  }, [router]);
 
-  useEffect(() => {
-    if (!streamStatus?.subscription.hasSynced || preloadedRoutes !== OFFLINE_PRELOAD_ROUTES.length) return;
-    window.queueMicrotask(() => setShowReady(true));
-    const timeout = window.setTimeout(() => setShowReady(false), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [preloadedRoutes, streamStatus?.subscription.hasSynced]);
+    void navigator.serviceWorker.ready
+      .then(async () => {
+        const cache = await window.caches.open(OFFLINE_CACHE_NAME);
+        const cachedEntry = await cache.match('/offline');
+        if (!cachedEntry) throw new Error('Offline app entry has not been cached on this device.');
+        if (active) {
+          setOfflineShellReady(true);
+          setOfflineShellError(null);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setOfflineShellError(cause instanceof Error ? cause.message : String(cause));
+        }
+      });
 
-  if (streamStatus?.subscription.hasSynced && preloadedRoutes === OFFLINE_PRELOAD_ROUTES.length && !showReady) return null;
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dataReady = streamStatus?.subscription.hasSynced === true;
+  if (offlineShellReady && dataReady) {
+    return (
+      <p className="border-b px-4 py-1.5 text-[11px] leading-4 text-muted-foreground" role="status">
+        Offline app and tenant data are ready
+      </p>
+    );
+  }
 
   const fraction = streamStatus?.progress?.downloadedFraction;
-  const dataPercentage = typeof fraction === 'number' ? fraction * 100 : null;
-  const routePercentage = (preloadedRoutes / OFFLINE_PRELOAD_ROUTES.length) * 100;
-  const percentage = streamStatus?.subscription.hasSynced && preloadedRoutes === OFFLINE_PRELOAD_ROUTES.length
-    ? 100
-    : dataPercentage === null
-      ? Math.round(routePercentage * 0.35)
-      : Math.round(Math.min(100, dataPercentage * 0.7 + routePercentage * 0.3));
+  const dataPercentage = typeof fraction === 'number'
+    ? Math.round(Math.max(0, Math.min(1, fraction)) * 100)
+    : dataReady ? 100 : null;
   const canDownload = isOnline && syncMode === 'online';
-  const message = streamStatus?.subscription.hasSynced && preloadedRoutes === OFFLINE_PRELOAD_ROUTES.length
-    ? 'Offline screens ready'
-    : status.downloadError
+  const message = status.downloadError
       ? 'Could not prepare offline screens. Check your connection and sync status.'
+      : !offlineShellReady && !isOnline
+        ? 'The offline app shell is not cached on this device. Reconnect to prepare it.'
+      : offlineShellError
+        ? offlineShellError
+        : !offlineShellReady
+          ? isOnline
+            ? 'Preparing the offline app shell and screen assets…'
+            : 'The offline app shell is not cached on this device. Reconnect to prepare it.'
       : !isOnline
-        ? 'Offline screens are not fully prepared on this device yet.'
+        ? 'The offline app shell is ready, but tenant data is not fully synced yet.'
         : syncMode === 'local'
-          ? 'Sync is paused. Enable online sync to prepare offline screens.'
-          : `Preparing offline screens… ${percentage}%`;
+          ? 'Sync is paused. Enable online sync to prepare tenant data.'
+          : `Preparing tenant data… ${dataPercentage ?? 0}%`;
 
   return (
     <div className="border-b px-4 py-1.5" aria-live="polite">
       <div
         role="progressbar"
-        aria-label="Preparing dashboard data for offline use"
+        aria-label="Preparing offline app shell"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuetext={message}
-        aria-valuenow={percentage}
+        aria-valuetext={offlineShellReady ? 'Offline app shell cached' : 'Caching offline app shell'}
+        aria-valuenow={offlineShellReady ? 100 : 0}
         className="h-1 overflow-hidden rounded-sm bg-muted"
       >
         <div
+          className="h-full bg-primary transition-[width] duration-300"
+          style={{ width: offlineShellReady ? '100%' : '0%' }}
+        />
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Preparing tenant data for offline use"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuetext={dataPercentage === null ? 'Waiting for tenant data sync' : `${dataPercentage}% synced`}
+        {...(dataPercentage === null ? {} : { 'aria-valuenow': dataPercentage })}
+        className="mt-1 h-1 overflow-hidden rounded-sm bg-muted"
+      >
+        <div
           className={`h-full bg-primary transition-[width] duration-300 ${
-            percentage === null && canDownload ? 'w-2/5 animate-pulse' : ''
+            dataPercentage === null && canDownload ? 'w-2/5 animate-pulse' : ''
           }`}
-          style={{ width: percentage === null ? (canDownload ? undefined : '0%') : `${percentage}%` }}
+          style={{ width: dataPercentage === null ? (canDownload ? undefined : '0%') : `${dataPercentage}%` }}
         />
       </div>
       <p className="mt-1 text-[11px] leading-4 text-muted-foreground">{message}</p>

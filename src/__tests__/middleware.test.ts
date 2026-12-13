@@ -261,6 +261,7 @@ describe('Next.js Middleware Routing & RBAC', () => {
     expect(regex.test('/logo.png')).toBe(false)
     expect(regex.test('/icon.svg')).toBe(false)
     expect(regex.test('/sw.js')).toBe(false)
+    expect(regex.test('/offline')).toBe(false)
     expect(regex.test('/offline.html')).toBe(false)
     expect(regex.test('/offline-shell.css')).toBe(false)
     expect(regex.test('/offline-shell.js')).toBe(false)

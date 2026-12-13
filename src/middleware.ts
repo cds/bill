@@ -173,6 +173,6 @@ export const config = {
      * - api/health (health check)
      * - public offline shell, service worker, and web app manifest
      */
-    '/((?!_next/static|_next/image|favicon.ico|api/health|sw\\.js$|offline\\.html$|offline-shell\\.(?:css|js)$|manifest\\.webmanifest$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api/health|offline(?:/|$)|sw\\.js$|offline\\.html$|offline-shell\\.(?:css|js)$|manifest\\.webmanifest$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

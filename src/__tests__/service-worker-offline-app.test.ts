@@ -9,6 +9,12 @@ const __dirname = path.dirname(__filename);
 const serviceWorkerSource = readFileSync(path.resolve(__dirname, '../../public/sw.js'), 'utf8');
 const origin = 'https://bill.example';
 
+type ServiceWorkerEvent = {
+  waitUntil?: (promise: Promise<unknown>) => void;
+  request?: { url: string; method: string; mode: string };
+  respondWith?: (promise: Promise<Response>) => void;
+};
+
 function normalizeUrl(url: string) {
   return url.startsWith('http') ? url : `${origin}${url.startsWith('/') ? '' : '/'}${url}`;
 }
@@ -44,13 +50,16 @@ function createServiceWorkerHarness() {
   const caches = {
     open: vi.fn(async () => cache),
     keys: vi.fn(async () => ['bill-app-shell-v4']),
-    delete: vi.fn(async () => true),
+    delete: vi.fn(async () => {
+      entries.clear();
+      return true;
+    }),
     match: vi.fn(async (request: RequestInfo | URL) => cache.match(request)),
   };
-  const listeners = new Map<string, (event: any) => void>();
+  const listeners = new Map<string, (event: ServiceWorkerEvent) => void>();
   let installFetch: typeof fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    if (url === '/' || url === `${origin}/`) {
+    if (new URL(url, origin).pathname === '/offline') {
       return new Response('<html><head><script src="/_next/static/chunks/app.js"></script><link href="/_next/static/chunks/app.css"></head></html>', { headers: { 'Content-Type': 'text/html' } });
     }
     return new Response(url, { headers: { 'Content-Type': 'application/javascript' } });
@@ -70,7 +79,7 @@ function createServiceWorkerHarness() {
       location: new URL(`${origin}/sw.js`),
       skipWaiting: vi.fn(async () => undefined),
       clients: { claim: vi.fn(async () => undefined) },
-      addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener as never),
+      addEventListener: (type: string, listener: (event: ServiceWorkerEvent) => void) => listeners.set(type, listener),
     },
   };
 
@@ -78,7 +87,7 @@ function createServiceWorkerHarness() {
   return { cache, caches, fetch: fetchMock, listeners, entries, setFetch: (next: typeof fetch) => { installFetch = next; } };
 }
 
-async function runInstall(listeners: Map<string, Function>) {
+async function runInstall(listeners: Map<string, (event: ServiceWorkerEvent) => void>) {
   let installPromise = Promise.resolve();
   listeners.get('install')?.({ waitUntil: (promise: Promise<unknown>) => { installPromise = promise; } });
   await installPromise;
@@ -88,17 +97,28 @@ describe('offline service worker shell', () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
-  it('pre-caches root app shell and its static assets', async () => {
+  it('pre-caches only the generic offline app shell and its static assets', async () => {
     const harness = createServiceWorkerHarness();
     await runInstall(harness.listeners);
 
-    expect(harness.entries.has(`${origin}/`)).toBe(true);
+    expect(harness.entries.has(`${origin}/offline`)).toBe(true);
+    expect(harness.entries.has(`${origin}/`)).toBe(false);
     expect(harness.entries.has(`${origin}/_next/static/chunks/app.js`)).toBe(true);
     expect(harness.entries.has(`${origin}/_next/static/chunks/app.css`)).toBe(true);
     expect(harness.entries.has(`${origin}/offline.html`)).toBe(true);
   });
 
-  it('serves cached shell for failed navigations without redirecting to /offline-app', async () => {
+  it('does not retain a partial cache or activate when offline entry precaching fails', async () => {
+    const harness = createServiceWorkerHarness();
+    harness.setFetch(vi.fn(async () => { throw new Error('offline entry unavailable'); }) as unknown as typeof fetch);
+
+    await expect(runInstall(harness.listeners)).rejects.toThrow('offline entry unavailable');
+
+    expect(harness.caches.delete).toHaveBeenCalledWith('bill-app-shell-v5');
+    expect(harness.entries.size).toBe(0);
+  });
+
+  it('redirects failed private navigations to the cached offline app and preserves the requested path', async () => {
     const harness = createServiceWorkerHarness();
     await runInstall(harness.listeners);
 
@@ -113,11 +133,11 @@ describe('offline service worker shell', () => {
 
     const response = await responsePromise;
     expect(response).toBeDefined();
-    expect(response?.status).toBe(200);
-    expect(await response?.text()).toContain('/_next/static/chunks/app.js');
+    expect(response?.status).toBe(302);
+    expect(new URL(response!.headers.get('Location')!).searchParams.get('route')).toBe('/parties');
   });
 
-  it('refreshes cached shell after a successful online navigation', async () => {
+  it('refreshes only the generic offline shell after a successful online navigation', async () => {
     const harness = createServiceWorkerHarness();
     await runInstall(harness.listeners);
 
@@ -137,7 +157,8 @@ describe('offline service worker shell', () => {
     await responsePromise;
     await waitPromise;
 
-    expect(await harness.entries.get(`${origin}/`)?.text()).toContain('app-v2.js');
+    expect(await harness.entries.get(`${origin}/offline`)?.text()).toContain('app-v2.js');
     expect(harness.entries.has(`${origin}/_next/static/chunks/app-v2.js`)).toBe(true);
+    expect(harness.entries.has(`${origin}/parties`)).toBe(false);
   });
 });

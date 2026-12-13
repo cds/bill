@@ -5,19 +5,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DashboardScreenPreloader,
-  OFFLINE_PRELOAD_ROUTES,
   DashboardScreenFrame,
   useOfflineScreenMode,
 } from '@/components/powersync/dashboard-screen-preloader';
 import { setSyncMode } from '@/lib/powersync/sync-mode';
 
 const mockUseSyncStream = vi.hoisted(() => vi.fn());
-const mockRouter = vi.hoisted(() => ({ prefetch: vi.fn() }));
-const mockPrefetch = mockRouter.prefetch;
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => mockRouter,
-}));
 
 vi.mock('@powersync/react', () => ({
   useSyncStream: (...args: unknown[]) => mockUseSyncStream(...args),
@@ -36,6 +29,14 @@ describe('dashboard offline screen preloader', () => {
     localStorage.clear();
     setSyncMode('online');
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ active: {} }) },
+    });
+    Object.defineProperty(window, 'caches', {
+      configurable: true,
+      value: { open: vi.fn(async () => ({ match: vi.fn(async () => new Response('offline app')) })) },
+    });
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -48,24 +49,24 @@ describe('dashboard offline screen preloader', () => {
     localStorage.clear();
   });
 
-  it('subscribes to tenant data and shows real download progress', async () => {
+  it('checks the tenant stream and actual offline app cache while showing download progress', async () => {
     mockUseSyncStream.mockReturnValue({
       progress: { downloadedFraction: 0.42 },
       subscription: { hasSynced: false },
     });
 
-    await act(async () => root.render(<DashboardScreenPreloader tenantId="tenant-a" />));
+    await act(async () => {
+      root.render(<DashboardScreenPreloader tenantId="tenant-a" />);
+      await new Promise((resolve) => window.setTimeout(resolve, 1));
+    });
 
     expect(mockUseSyncStream).toHaveBeenCalledWith({
       name: 'tenant_data',
       parameters: { tenant_id: 'tenant-a' },
     });
-    expect(mockPrefetch).toHaveBeenCalledTimes(OFFLINE_PRELOAD_ROUTES.length);
-    for (const route of OFFLINE_PRELOAD_ROUTES) {
-      expect(mockPrefetch).toHaveBeenCalledWith(route);
-    }
-    expect(container.textContent).toContain('Preparing offline screens');
-    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).not.toBeNull();
+    expect(container.textContent).toContain('Preparing tenant data');
+    expect(container.querySelector('[aria-label="Preparing offline app shell"]')?.getAttribute('aria-valuenow')).toBe('100');
+    expect(container.querySelector('[aria-label="Preparing tenant data for offline use"]')?.getAttribute('aria-valuenow')).toBe('42');
   });
 
   it('distinguishes online, local-only, and network-offline UI modes', async () => {
@@ -110,15 +111,39 @@ describe('dashboard offline screen preloader', () => {
     expect(document.body.dataset.offlineMode).toBe('true');
   });
 
-  it('shows the ready state after data and route preloading complete', async () => {
+  it('shows the ready state only after data and the cached offline app shell are ready', async () => {
     mockUseSyncStream.mockReturnValue({
       progress: null,
       subscription: { hasSynced: true },
     });
 
-    await act(async () => root.render(<DashboardScreenPreloader tenantId="tenant-a" />));
+    await act(async () => {
+      root.render(<DashboardScreenPreloader tenantId="tenant-a" />);
+      await new Promise((resolve) => window.setTimeout(resolve, 10));
+    });
 
-    expect(container.textContent).toContain('Offline screens ready');
-    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
+    expect(container.textContent).toContain('Offline app and tenant data are ready');
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+  });
+
+  it('does not claim it can prepare an uncached shell while offline', async () => {
+    mockUseSyncStream.mockReturnValue({
+      progress: null,
+      subscription: { hasSynced: false },
+    });
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    Object.defineProperty(window, 'caches', {
+      configurable: true,
+      value: { open: vi.fn(async () => ({ match: vi.fn(async () => undefined) })) },
+    });
+
+    await act(async () => {
+      root.render(<DashboardScreenPreloader tenantId="tenant-a" />);
+      await new Promise((resolve) => window.setTimeout(resolve, 1));
+    });
+
+    expect(container.textContent).toContain('The offline app shell is not cached on this device.');
+    expect(container.textContent).not.toContain('Offline app and tenant data are ready');
   });
 });
