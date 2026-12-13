@@ -91,6 +91,7 @@ describe('offline sales history', () => {
     await act(async () => root.render(<OfflineSales tenantId="tenant-a" />));
 
     expect(container.textContent).toContain('Pending Sync');
+    expect(container.textContent).toContain('Offline invoice');
     expect(container.textContent).toContain('Local customer');
     expect(container.textContent).toContain('Synced customer');
     expect(container.textContent).toContain('Offline-synced customer');

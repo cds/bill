@@ -105,7 +105,7 @@ const INVOICE_MISMATCH_QUERY = `
 `;
 
 const LABEL: Record<OfflineSyncEntry['record_type'], string> = {
-  invoice: 'Sale',
+  invoice: 'Offline invoice',
   expense: 'Expense',
   item: 'Item',
   party: 'Party',

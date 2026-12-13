@@ -64,7 +64,7 @@ describe('offline sync hub sales queue', () => {
 
     expect(container.textContent).toContain('Pending · 1');
     expect(container.textContent).toContain('Local customer');
-    expect(container.textContent).toContain('Sale');
+    expect(container.textContent).toContain('Offline invoice');
     expect(container.textContent).toContain('9:00 AM');
 
     const [sql, parameters] = mockUseQuery.mock.calls[0];

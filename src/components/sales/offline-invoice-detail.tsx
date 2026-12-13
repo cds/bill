@@ -264,7 +264,7 @@ export function OfflineInvoiceDetail({
 
         <div className="flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300 print:hidden">
           <span className="font-medium">
-            Offline sale · Saved locally on this device · Local ref {localInvoice.id.slice(0, 8)}
+            Offline invoice · Saved locally on this device · Local ref {localInvoice.id.slice(0, 8)}
           </span>
           <SyncBadge
             status={localSyncStatus}
@@ -280,7 +280,7 @@ export function OfflineInvoiceDetail({
                 <p className="mt-1 text-xs text-muted-foreground">Sale Receipt</p>
               </div>
               <div className="text-right">
-                <span className="text-xs font-medium">Offline sale · {localInvoice.id.slice(0, 8)}</span>
+                <span className="text-xs font-medium">Offline invoice · {localInvoice.id.slice(0, 8)}</span>
                 <SyncBadge
                   status={localSyncStatus}
                   label={localSyncLabel}
@@ -394,7 +394,7 @@ export function OfflineInvoiceDetail({
               <h1 className="text-2xl font-bold tracking-tight">EATERA FOODS</h1>
               <p className="mt-1 text-xs text-muted-foreground">Tax Invoice / Receipt</p>
               {syncedInvoice.created_from_offline ? (
-                <p className="mt-1 text-xs font-medium">Synced from offline</p>
+                <p className="mt-1 text-xs font-medium">Offline invoice · Synced from offline</p>
               ) : null}
               {syncedInvoice.created_from_offline ? (
                 <p className="text-xs text-muted-foreground">

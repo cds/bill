@@ -131,6 +131,7 @@ describe('offline detail views', () => {
 
       expect(container.textContent).toContain('Offline customer');
       expect(container.textContent).toContain('2:35 PM');
+      expect(container.textContent).toContain('Offline invoice');
       expect(container.textContent).toContain('Pending Sync');
     });
 

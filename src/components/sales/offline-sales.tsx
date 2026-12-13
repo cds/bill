@@ -194,8 +194,11 @@ export function OfflineSales({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium">
-                          {invoice.invoice_number === null ? `Local sale · ${invoice.id.slice(0, 8)}` : `#${invoice.invoice_number}`}
+                          {invoice.invoice_number === null ? `Local ref · ${invoice.id.slice(0, 8)}` : `#${invoice.invoice_number}`}
                         </p>
+                        {invoice.is_local || invoice.created_from_offline ? (
+                          <Badge variant="outline">Offline invoice</Badge>
+                        ) : null}
                         <SyncBadge
                           status={invoice.sync_status}
                           label={
