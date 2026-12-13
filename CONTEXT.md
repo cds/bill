@@ -131,6 +131,10 @@ bill/
 3. **Dev**: `npm run dev` (uses Turbopack)
 4. **Build**: `npm run build` (needs network for Google Fonts)
 
+### Supabase SQL Editor test data
+
+For dedicated multi-tenant test users, repeatable demo records, a guarded global business-data reset, and the PowerSync `tenant_data` stream refresh steps, see [`supabase/scripts/README.md`](./supabase/scripts/README.md). These are manual development/test SQL Editor scripts, not migrations. Create four dedicated Auth accounts first; SQL resolves their UUIDs dynamically from the configured emails, so UUID copy/paste is not needed. Never run the global reset script in production.
+
 ---
 
 ## Testing & Coverage Reference
