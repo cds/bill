@@ -63,9 +63,9 @@ export function OfflineParties({
 
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
         <div>
-          <h2 className="text-xl font-semibold">Parties</h2>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Parties</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {isOfflineMode
               ? 'Offline customers and suppliers · New records queue until sync reconnects'

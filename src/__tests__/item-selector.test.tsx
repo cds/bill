@@ -18,8 +18,13 @@ vi.mock('@/hooks/use-media-query', () => ({
 
 vi.mock('@/components/ui/sheet', () => ({
   Sheet: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SheetContent: ({ children, ...props }: React.ComponentProps<'div'>) => <div {...props}>{children}</div>,
-  SheetHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SheetClose: ({ children, render }: { children?: React.ReactNode; render?: React.ReactElement }) =>
+    render ? <>{render}{children}</> : <button type="button">{children}</button>,
+  SheetContent: ({ children, showCloseButton, ...props }: React.ComponentProps<'div'> & { showCloseButton?: boolean }) => {
+    void showCloseButton;
+    return <div {...props}>{children}</div>;
+  },
+  SheetHeader: ({ children, ...props }: React.ComponentProps<'div'>) => <div {...props}>{children}</div>,
   SheetTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
 }));
 
@@ -168,7 +173,7 @@ describe('PowerSync item selector', () => {
     expect(container.textContent).toContain('Loading items...');
   });
 
-  it('keeps the mobile list scrollable and displays two item cards per row', () => {
+  it('keeps the mobile list full screen, scrollable, and displays three item cards per row', () => {
     mockUseQuery.mockReturnValue({
       data: [{
         id: 'item-1',
@@ -184,8 +189,11 @@ describe('PowerSync item selector', () => {
 
     renderSelector();
 
+    const fullScreenSheet = container.querySelector('[class*="h-dvh"]');
+    expect(fullScreenSheet?.className).toContain('inset-0');
+    expect(fullScreenSheet?.className).toContain('max-h-dvh');
     expect(container.querySelector('.overflow-y-auto')?.classList.contains('min-h-0')).toBe(true);
-    expect(container.querySelector('.grid-cols-2')).not.toBeNull();
+    expect(container.querySelector('.grid-cols-3')).not.toBeNull();
   });
 
   it('uses a near-full-screen dialog on desktop', () => {

@@ -143,7 +143,7 @@ function ExpenseListView({
   };
 
   return (
-    <div className="flex flex-col h-full pb-20 md:pb-0">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-4 sm:px-6 sm:py-6">
       <PageHeader
         title="Expenses"
         description="Manage your business expenses"
@@ -155,7 +155,7 @@ function ExpenseListView({
         }
       />
 
-      <div className="flex-1 p-4 sm:p-6 pt-0 space-y-6">
+      <div className="flex-1 space-y-6">
         {syncStatusError ? (
           <p role="alert" className="text-sm text-destructive">
             Could not load local expense sync statuses: {syncStatusError}

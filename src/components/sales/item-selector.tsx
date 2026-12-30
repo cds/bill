@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { formatCurrency } from '@/lib/utils';
-import { AlertCircle, Minus, Package, Plus, Search, ShoppingBag } from 'lucide-react';
+import { cn, formatCurrency } from '@/lib/utils';
+import { AlertCircle, Minus, Package, Plus, Search, ShoppingBag, X } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 type Item = {
@@ -145,8 +145,8 @@ function ItemSelectorView({
     onOpenChange(nextOpen);
   };
 
-  const filteredItems = items.filter(item =>
-    item.name.toLowerCase().includes(search.toLowerCase())
+  const filteredItems = items.filter((item) =>
+    item.name.toLowerCase().includes(search.toLowerCase()),
   );
 
   const selectedQuantities = new Map(
@@ -160,20 +160,24 @@ function ItemSelectorView({
   };
 
   const Content = (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
-      <div className="relative shrink-0">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Search items..."
-          className="pl-9"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 border-b bg-background px-3 py-2.5 sm:px-4">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search items..."
+            className="h-9 pl-9 sm:h-10"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-2.5 py-2.5 sm:px-4 sm:py-3">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground" role="status">Loading items...</div>
+          <div className="p-8 text-center text-sm text-muted-foreground" role="status">
+            Loading items...
+          </div>
         ) : loadError ? (
           <div className="p-8 text-center text-sm text-destructive" role="alert">
             {loadError}{' '}
@@ -187,74 +191,104 @@ function ItemSelectorView({
             </Button>
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground" role="status">No items found.</div>
+          <div className="p-8 text-center text-sm text-muted-foreground" role="status">
+            No items found.
+          </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 2xl:grid-cols-4">
-            {filteredItems.map(item => {
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6">
+            {filteredItems.map((item) => {
               const quantity = selectedQuantities.get(item.id) ?? 0;
+              const isOutOfStock = item.current_stock <= 0;
 
               return (
-                <div key={item.id} className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2 sm:flex-row sm:gap-3 sm:p-3">
-                  <div
-                    aria-hidden="true"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-20 sm:w-20"
-                  >
-                    <Package className="h-5 w-5 sm:h-9 sm:w-9" strokeWidth={1.5} />
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="line-clamp-2 text-sm font-medium sm:truncate sm:text-base" title={item.name}>{item.name}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-                        <span>{item.unit}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className={item.current_stock <= 0 ? 'text-destructive' : ''}>
-                          {item.current_stock} {stockIsEstimate ? 'estimated' : 'in stock'}
+                <div
+                  key={item.id}
+                  className={cn(
+                    'flex min-w-0 flex-col justify-between gap-2 rounded-xl border bg-card p-2 transition-colors sm:p-2.5',
+                    quantity > 0 && 'border-primary bg-primary/[0.03] ring-1 ring-primary/30',
+                  )}
+                >
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="relative flex h-12 w-full items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-16">
+                      <Package className="h-5 w-5 sm:h-7 sm:w-7" strokeWidth={1.5} />
+                      {quantity > 0 ? (
+                        <span className="absolute top-1 right-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary-foreground tabular-nums">
+                          {quantity}
                         </span>
-                        {item.current_stock <= 0 && (
-                          <AlertCircle aria-label="Out of stock" className="h-3 w-3 text-destructive" />
-                        )}
+                      ) : null}
+                    </div>
+
+                    <div className="min-w-0">
+                      <p
+                        className="line-clamp-2 min-h-[2rem] text-[11px] font-medium leading-tight sm:min-h-[2.25rem] sm:text-xs"
+                        title={item.name}
+                      >
+                        {item.name}
+                      </p>
+                      <div className="mt-0.5 flex items-center gap-1 truncate text-[10px] leading-tight text-muted-foreground">
+                        <span className={cn('truncate', isOutOfStock && 'text-destructive')}>
+                          {item.current_stock} {stockIsEstimate ? 'estimated' : item.unit}
+                        </span>
+                        {isOutOfStock ? (
+                          <AlertCircle
+                            aria-label="Out of stock"
+                            className="h-3 w-3 shrink-0 text-destructive"
+                          />
+                        ) : null}
                       </div>
                     </div>
-                    <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <span className="text-xs font-semibold sm:text-base">{formatCurrency(item.sale_price)}</span>
-                      {quantity === 0 ? (
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="truncate text-xs font-bold tabular-nums sm:text-sm">
+                        {formatCurrency(item.sale_price)}
+                      </span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
+                        /{item.unit}
+                      </span>
+                    </div>
+
+                    {quantity === 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 w-full border-primary/60 px-2 text-xs font-semibold text-primary hover:bg-primary/10 touch-manipulation"
+                        onClick={() => changeQuantity(item, 1)}
+                      >
+                        Add
+                      </Button>
+                    ) : (
+                      <div className="flex h-8 w-full items-center justify-between rounded-md bg-primary text-primary-foreground">
                         <Button
                           type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-9 min-w-16 border-primary text-primary hover:bg-primary/10"
-                          onClick={() => changeQuantity(item, 1)}
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove one ${item.name}`}
+                          className="h-8 w-7 shrink-0 rounded-r-none text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground touch-manipulation"
+                          onClick={() => changeQuantity(item, quantity - 1)}
                         >
-                          Add
+                          <Minus className="h-3.5 w-3.5" />
                         </Button>
-                      ) : (
-                        <div className="flex h-9 items-center gap-3 rounded-md bg-primary px-1 text-primary-foreground">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Remove one ${item.name}`}
-                            className="h-8 w-8 text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
-                            onClick={() => changeQuantity(item, quantity - 1)}
-                          >
-                            <Minus className="h-4 w-4" />
-                          </Button>
-                          <span aria-live="polite" className="min-w-4 text-center text-sm font-semibold">
-                            {quantity}
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Add one ${item.name}`}
-                            className="h-8 w-8 text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
-                            onClick={() => changeQuantity(item, quantity + 1)}
-                          >
-                            <Plus className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      )}
-                    </div>
+                        <span
+                          aria-live="polite"
+                          className="min-w-4 text-center text-xs font-semibold tabular-nums"
+                        >
+                          {quantity}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Add one ${item.name}`}
+                          className="h-8 w-7 shrink-0 rounded-l-none text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground touch-manipulation"
+                          onClick={() => changeQuantity(item, quantity + 1)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -263,19 +297,23 @@ function ItemSelectorView({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-4 rounded-xl border bg-card p-3 shadow-sm">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <ShoppingBag className="h-5 w-5" />
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t bg-background px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-[0_-1px_3px_rgba(0,0,0,0.05)] sm:px-4 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <ShoppingBag className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <p className="font-semibold">{cartCount} {cartCount === 1 ? 'item' : 'items'}</p>
-            <p className="truncate text-sm text-muted-foreground">Cart total</p>
+            <p className="text-sm font-semibold leading-tight">
+              {cartCount} {cartCount === 1 ? 'item' : 'items'}
+            </p>
+            <p className="truncate text-[11px] text-muted-foreground">Cart total</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <span className="text-sm font-bold sm:text-base">{formatCurrency(cartTotal)}</span>
-          <Button type="button" onClick={() => onOpenChange(false)}>
+          <span className="text-sm font-bold tabular-nums sm:text-base">
+            {formatCurrency(cartTotal)}
+          </span>
+          <Button type="button" size="sm" className="h-9 px-4" onClick={() => onOpenChange(false)}>
             Done
           </Button>
         </div>
@@ -286,8 +324,8 @@ function ItemSelectorView({
   if (isDesktop) {
     return (
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="flex h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col sm:max-w-none">
-          <DialogHeader>
+        <DialogContent className="flex h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
+          <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12">
             <DialogTitle>Add items to sale</DialogTitle>
           </DialogHeader>
           {Content}
@@ -298,13 +336,20 @@ function ItemSelectorView({
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="bottom" className="flex h-[90dvh] max-h-[90dvh] flex-col overflow-hidden">
-        <SheetHeader>
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        className="inset-0 flex h-dvh max-h-dvh w-full flex-col gap-0 overflow-hidden rounded-none border-0 p-0"
+      >
+        <SheetHeader className="shrink-0 flex-row items-center justify-between border-b px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5">
           <SheetTitle>Add items to sale</SheetTitle>
+          <SheetClose
+            render={<Button type="button" variant="ghost" size="icon-sm" aria-label="Close" />}
+          >
+            <X className="h-4 w-4" />
+          </SheetClose>
         </SheetHeader>
-        <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
-          {Content}
-        </div>
+        {Content}
       </SheetContent>
     </Sheet>
   );

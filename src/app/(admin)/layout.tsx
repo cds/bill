@@ -10,7 +10,7 @@ export default function AdminLayout({
   return (
     <div className="min-h-screen bg-slate-50/50">
       <AdminHeader />
-      <main className="flex-1 pb-20 sm:pb-6">
+      <main className="flex-1 pb-6">
         <Suspense fallback={<PageLoading />}>{children}</Suspense>
       </main>
     </div>

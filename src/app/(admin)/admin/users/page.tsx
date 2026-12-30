@@ -123,7 +123,7 @@ export default async function AdminUsersPage() {
     role.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-4 sm:px-6 sm:py-6">
       <PageHeader 
         title="Global Users" 
         description="All Supabase Auth users with their assigned system and tenant roles."

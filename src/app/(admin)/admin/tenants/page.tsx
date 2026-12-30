@@ -119,19 +119,21 @@ export default async function AdminTenantsPage() {
     role.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between">
-        <PageHeader 
-          title="Manage Tenants" 
-          description="Super Admin view of all businesses (tenants) registered on the platform."
-        />
-        <TenantDialog trigger={
-          <Button>
-            <Plus className="w-4 h-4 mr-2" />
-            Add Tenant
-          </Button>
-        } />
-      </div>
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-4 sm:px-6 sm:py-6">
+      <PageHeader
+        title="Manage Tenants"
+        description="Super Admin view of all businesses (tenants) registered on the platform."
+        action={
+          <TenantDialog
+            trigger={
+              <Button>
+                <Plus className="mr-2 h-4 w-4" />
+                Add Tenant
+              </Button>
+            }
+          />
+        }
+      />
 
       <Card>
         <CardContent className="p-0">

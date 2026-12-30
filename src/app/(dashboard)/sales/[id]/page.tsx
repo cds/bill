@@ -7,7 +7,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const tenantId = headerStore.get('x-tenant-id');
 
   return (
-    <div className="container mx-auto py-8">
+    <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
       <SaleDetailPageClient initialTenantId={tenantId} invoiceId={id} />
     </div>
   );

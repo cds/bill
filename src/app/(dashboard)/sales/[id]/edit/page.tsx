@@ -36,7 +36,7 @@ export default async function EditSalePage({ params }: { params: Promise<{ id: s
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4">
+    <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:px-6 sm:py-6">
       <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
         Editing synced sales requires an online connection and cannot be queued in Local-only mode. Switch sync to Online on the dashboard before saving changes.
       </p>

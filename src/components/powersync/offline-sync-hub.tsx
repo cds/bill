@@ -340,9 +340,9 @@ export function OfflineSyncHub({ tenantId }: { tenantId: string }) {
   }
 
   return (
-    <section className="mx-auto max-w-5xl space-y-5 p-4 pb-24 sm:p-6">
+    <section className="mx-auto w-full max-w-6xl space-y-5 px-4 py-4 sm:px-6 sm:py-6">
       <header>
-        <h1 className="text-2xl font-bold">Offline sync verification</h1>
+        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Offline sync verification</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Pending entries are private to this signed-in account on this device. Synced offline-origin records are shared through tenant history.
         </p>

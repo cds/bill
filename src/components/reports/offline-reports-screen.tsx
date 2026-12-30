@@ -16,7 +16,7 @@ export function OfflineReportsScreen({
   return (
     <DashboardTenantShell initialTenantId={initialTenantId}>
       {(tenantId) => (
-        <div className="px-4 sm:px-6 py-4">
+        <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
           <OfflineReports
             tenantId={tenantId}
             reportType={reportType}

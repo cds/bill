@@ -37,7 +37,7 @@ export default async function AdminOverviewPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-4 sm:px-6 sm:py-6">
       <PageHeader 
         title="Super Admin Control Center" 
         description="High-level metrics and system configuration."

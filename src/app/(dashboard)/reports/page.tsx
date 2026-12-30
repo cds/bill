@@ -40,7 +40,7 @@ const reports = [
 
 export default function ReportsDirectoryPage() {
   return (
-    <div className="px-4 sm:px-6 py-4 space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-4 sm:px-6 sm:py-6">
       <PageHeader title="Reports" />
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -39,18 +39,34 @@ export function TenantSwitcher({
     });
   };
 
+  const selectedTenant = tenants.find((tenant) => tenant.id === selectedTenantId);
+  const items = tenants.map((tenant) => ({ value: tenant.id, label: tenant.name }));
+
   return (
     <>
-      <Select value={selectedTenantId} onValueChange={handleChange} disabled={isPending}>
+      <Select
+        items={items}
+        value={selectedTenantId}
+        onValueChange={handleChange}
+        disabled={isPending}
+      >
         <SelectTrigger
-          className={compact ? 'min-h-11 w-[min(44vw,12rem)]' : 'w-full sm:w-52'}
+          className={compact ? 'min-h-10 w-[min(46vw,12rem)] max-w-full' : 'h-9 w-full sm:w-52'}
           aria-label="Switch tenant"
         >
-          <SelectValue placeholder="Select tenant" />
+          <SelectValue placeholder="Select tenant" className="truncate">
+            {(value: string | null) =>
+              tenants.find((tenant) => tenant.id === value)?.name ??
+              selectedTenant?.name ??
+              'Select tenant'
+            }
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           {tenants.map((tenant) => (
-            <SelectItem key={tenant.id} value={tenant.id}>{tenant.name}</SelectItem>
+            <SelectItem key={tenant.id} value={tenant.id}>
+              {tenant.name}
+            </SelectItem>
           ))}
         </SelectContent>
       </Select>

@@ -51,22 +51,22 @@ export default async function TeamSettingsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between">
-        <PageHeader 
-          title="Team & Roles" 
-          description="Manage who has access to this business and their roles."
-        />
-        <TenantUsersDialog 
-          tenantId={tenantId}
-          trigger={
-            <Button>
-              <UserPlus className="w-4 h-4 mr-2" />
-              Invite User
-            </Button>
-          }
-        />
-      </div>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-4 sm:px-6 sm:py-6">
+      <PageHeader
+        title="Team & Roles"
+        description="Manage who has access to this business and their roles."
+        action={
+          <TenantUsersDialog
+            tenantId={tenantId}
+            trigger={
+              <Button>
+                <UserPlus className="mr-2 h-4 w-4" />
+                Invite User
+              </Button>
+            }
+          />
+        }
+      />
 
       <Card>
         <CardHeader>

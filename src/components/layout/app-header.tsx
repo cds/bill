@@ -57,44 +57,51 @@ export function AppHeader({
     desktopNavItems.push({ href: '/admin', label: 'Admin Panel', icon: Settings });
   }
 
+  const selectedTenantName = tenants.find((tenant) => tenant.id === selectedTenantId)?.name;
+
   return (
     <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden">
-      <div className="flex h-14 items-center justify-between px-3 sm:h-14 sm:px-6">
-        <div className="flex min-w-0 items-center">
-          <Link href="/" className="flex shrink-0 items-center gap-2 sm:mr-4">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-4">
+          <Link href="/" className="flex shrink-0 items-center gap-2">
             <div className="rounded-lg bg-primary p-1.5">
               <Package className="h-5 w-5 text-primary-foreground" />
             </div>
-            <span className="hidden font-bold text-lg sm:inline-block">Eatera Foods</span>
+            <span className="hidden whitespace-nowrap text-base font-bold lg:inline-block">Eatera Foods</span>
           </Link>
 
-          <div className="min-w-0 sm:hidden">
+          <div className="min-w-0 md:hidden">
             {systemRole === 'super_admin' && tenants.length > 0 && selectedTenantId ? (
-              <TenantSwitcher tenants={tenants} selectedTenantId={selectedTenantId} compact />
+              <div className="flex flex-col gap-0.5">
+                <TenantSwitcher tenants={tenants} selectedTenantId={selectedTenantId} compact />
+                <span className="block max-w-[190px] truncate text-[10px] leading-3 text-muted-foreground">
+                  Super Admin · {selectedTenantName ?? 'Select tenant'}
+                </span>
+              </div>
             ) : (
-              <span className="block truncate text-sm font-bold">Eatera Foods</span>
+              <>
+                <span className="block truncate text-sm font-bold leading-tight">Eatera Foods</span>
+                <span className="block max-w-[190px] truncate text-[10px] leading-3 text-muted-foreground capitalize">
+                  {userRole?.replace('_', ' ') ?? 'Business'}
+                </span>
+              </>
             )}
-            <span className="block max-w-[190px] truncate text-[10px] leading-3 text-slate-500">
-              {systemRole === 'super_admin'
-                ? `Super Admin · Tenant: ${selectedTenantId ?? '—'}`
-                : userRole?.replace('_', ' ') ?? 'Business'}
-            </span>
           </div>
 
-          <div className="mr-6 hidden items-center gap-2 sm:flex">
+          <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
             {systemRole === 'super_admin' && (
-              <span className="rounded bg-destructive/10 px-2 py-0.5 text-[10px] font-bold capitalize leading-none text-destructive">
+              <span className="rounded bg-destructive/10 px-2 py-0.5 text-[10px] font-bold capitalize leading-none text-destructive whitespace-nowrap">
                 Super Admin
               </span>
             )}
             {userRole && (
-              <span className="rounded bg-muted px-2 py-0.5 text-[10px] capitalize leading-none text-muted-foreground">
+              <span className="rounded bg-muted px-2 py-0.5 text-[10px] capitalize leading-none text-muted-foreground whitespace-nowrap">
                 {userRole.replace('_', ' ')}
               </span>
             )}
           </div>
 
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto md:flex">
             {desktopNavItems.map((item) => {
               const isActive = item.href === '/'
                 ? pathname === '/'
@@ -106,13 +113,13 @@ export function AppHeader({
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                    'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-medium transition-colors lg:px-2.5 lg:text-sm',
                     isActive
                       ? 'bg-primary/10 text-primary'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0" />
                   {item.label}
                 </Link>
               );
@@ -120,16 +127,16 @@ export function AppHeader({
           </nav>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <Link href="/sync" aria-label="Open sync status" className="flex min-h-11 items-center touch-manipulation">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <Link href="/sync" aria-label="Open sync status" className="flex min-h-10 items-center touch-manipulation">
             <ConnectionStatus />
           </Link>
           {systemRole === 'super_admin' && tenants.length > 0 && selectedTenantId && (
-            <div className="hidden sm:block">
+            <div className="hidden md:block">
               <TenantSwitcher tenants={tenants} selectedTenantId={selectedTenantId} />
             </div>
           )}
-          <div className="sm:hidden">
+          <div className="md:hidden">
             <MobileMoreMenu systemRole={systemRole} userRole={userRole} variant="avatar" />
           </div>
           <Button
@@ -137,7 +144,7 @@ export function AppHeader({
             size="icon"
             onClick={() => void handleSignOut()}
             title="Sign Out"
-            className="hidden sm:inline-flex"
+            className="hidden md:inline-flex"
           >
             <LogOut className="h-5 w-5 text-muted-foreground hover:text-destructive" />
           </Button>

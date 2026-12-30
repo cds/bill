@@ -178,7 +178,7 @@ export function OfflineReports({
   // 1. HUB / OVERVIEW
   if (reportType === 'hub') {
     return (
-      <div className="mx-auto max-w-4xl space-y-6 pb-12">
+      <div className="space-y-6">
         <header>
           <div className="flex items-center gap-2 text-primary">
             <FileText className="h-5 w-5" />
@@ -279,7 +279,7 @@ export function OfflineReports({
     const creditSales = invoices.filter((i) => i.payment_type === 'credit').reduce((s, i) => s + (i.total_amount || 0), 0);
 
     return (
-      <div className="mx-auto max-w-4xl space-y-6 pb-12">
+      <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
           <button
             type="button"
@@ -394,7 +394,7 @@ export function OfflineReports({
     );
 
     return (
-      <div className="mx-auto max-w-4xl space-y-6 pb-12">
+      <div className="space-y-6">
         <div className="flex items-center justify-between print:hidden">
           <button
             type="button"
@@ -498,7 +498,7 @@ export function OfflineReports({
     const payables = parties.filter((p) => (p.balance ?? 0) < 0).reduce((s, p) => s + Math.abs(p.balance ?? 0), 0);
 
     return (
-      <div className="mx-auto max-w-4xl space-y-6 pb-12">
+      <div className="space-y-6">
         <div className="flex items-center justify-between print:hidden">
           <button
             type="button"
@@ -582,7 +582,7 @@ export function OfflineReports({
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-12">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <button
           type="button"

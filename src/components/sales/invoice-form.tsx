@@ -343,13 +343,15 @@ export function InvoiceForm({
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto pb-24">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Link href="/sales" className={buttonVariants({ variant: "ghost", size: "icon" })}>
-            <ArrowLeft className="w-5 h-5" />
+    <div className="w-full space-y-5 pb-20 md:pb-0">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Link href="/sales" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Back to sales">
+            <ArrowLeft className="h-5 w-5" />
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">{invoice ? `Edit Sale #${invoice.invoice_number}` : 'New Sale'}</h1>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+            {invoice ? `Edit Sale #${invoice.invoice_number}` : 'New Sale'}
+          </h1>
         </div>
       </div>
 
@@ -359,7 +361,7 @@ export function InvoiceForm({
 
       <div className="grid gap-6">
         <Card>
-          <CardContent className="p-6 space-y-4">
+          <CardContent className="space-y-4 p-4 sm:p-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
                 <Label>Invoice Date</Label>
@@ -393,8 +395,16 @@ export function InvoiceForm({
                 {state.payment_type === 'cash' && (
                   <div className="pt-2 space-y-2">
                     <Label>Payment Method</Label>
-                    <Select value={state.payment_method} onValueChange={(val) => dispatch({ type: 'SET_PAYMENT_METHOD', payload: val as 'cash' | 'upi' | 'bank' })}>
-                      <SelectTrigger>
+                    <Select
+                      items={[
+                        { value: 'cash', label: 'Cash' },
+                        { value: 'upi', label: 'UPI' },
+                        { value: 'bank', label: 'Bank Transfer' },
+                      ]}
+                      value={state.payment_method}
+                      onValueChange={(val) => dispatch({ type: 'SET_PAYMENT_METHOD', payload: val as 'cash' | 'upi' | 'bank' })}
+                    >
+                      <SelectTrigger className="w-full">
                         <SelectValue placeholder="Select method" />
                       </SelectTrigger>
                       <SelectContent>
@@ -445,7 +455,7 @@ export function InvoiceForm({
               )}
             </div>
             
-            <div className="p-6 bg-muted/10 flex justify-end">
+            <div className="flex justify-end bg-muted/10 p-4 sm:p-6">
               <div className="w-full max-w-sm space-y-3">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Subtotal</span>
@@ -496,7 +506,7 @@ export function InvoiceForm({
         </Card>
 
         <Card>
-          <CardContent className="p-6">
+          <CardContent className="p-4 sm:p-6">
             <Label>Notes (Optional)</Label>
             <Textarea 
               placeholder="Add any notes for this sale..." 
@@ -508,7 +518,7 @@ export function InvoiceForm({
         </Card>
         {invoice && (
           <Card>
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <Label htmlFor="sale-change-reason">Reason for change (required)</Label>
               <Textarea
                 id="sale-change-reason"
@@ -524,7 +534,7 @@ export function InvoiceForm({
         )}
       </div>
 
-      <div className="fixed bottom-16 sm:bottom-0 left-0 right-0 p-4 bg-background border-t flex justify-end gap-2 md:gap-4 z-40 md:static md:bg-transparent md:border-t-0 md:p-0">
+      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 flex justify-end gap-2 border-t bg-background/95 p-3 backdrop-blur md:static md:gap-3 md:border-t-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         {!invoice && (
           <Button
             variant="outline"

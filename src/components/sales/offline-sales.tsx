@@ -134,10 +134,10 @@ export function OfflineSales({
 
   return (
     <section className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Sales</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Sales</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             {isOfflineMode
               ? 'Offline invoices and locally synced sales history'
               : 'Synced sales history · New sales save and sync automatically'}

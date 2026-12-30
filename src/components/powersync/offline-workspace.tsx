@@ -151,7 +151,7 @@ export function OfflineWorkspace({
   };
 
   return (
-    <section className="mx-auto max-w-5xl space-y-6 p-4 pb-24 sm:p-6">
+    <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-4 sm:px-6 sm:py-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">
