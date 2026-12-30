@@ -42,9 +42,9 @@ export default async function DashboardLayout({
         enabled={Boolean(selectedTenantId)}
       />
       <DashboardPowerSyncShell initialTenantId={selectedTenantId}>
-        <main className="flex-1 pb-20 sm:pb-6">{children}</main>
+        <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-6">{children}</main>
       </DashboardPowerSyncShell>
-      <BottomNav systemRole={systemRole} />
+      <BottomNav systemRole={systemRole} userRole={role} />
     </>
   );
 }

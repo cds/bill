@@ -189,6 +189,7 @@ export function DashboardScreenPreloader({ tenantId }: { tenantId: string }) {
 
 export function DashboardScreenFrame({ tenantId, children }: { tenantId: string; children: ReactNode }) {
   const isOfflineMode = useOfflineScreenMode();
+  const status = useStatus();
 
   useEffect(() => {
     document.body.dataset.offlineMode = isOfflineMode ? 'true' : 'false';
@@ -202,6 +203,19 @@ export function DashboardScreenFrame({ tenantId, children }: { tenantId: string;
       data-offline-mode={isOfflineMode ? 'true' : 'false'}
       className={isOfflineMode ? 'min-h-full bg-slate-100 text-slate-900 transition-colors dark:bg-slate-900/60 dark:text-slate-100' : 'min-h-full'}
     >
+      <div className="flex min-h-9 items-center justify-between gap-2 border-b border-slate-200 bg-white/80 px-4 py-2 text-[11px] text-slate-600 sm:px-6">
+        <p className="min-w-0 truncate">
+          <span className={status.hasSynced ? 'font-semibold text-emerald-700' : 'font-semibold text-amber-700'}>
+            {status.hasSynced ? '✓ Synced to local device' : 'Preparing local device data'}
+          </span>
+          <span className="hidden sm:inline">
+            {status.hasSynced ? ' · Offline core screens ready' : ' · Waiting for initial sync'}
+          </span>
+        </p>
+        <p className="shrink-0 text-[10px] text-slate-500">
+          Last sync: {status.lastSyncedAt ? status.lastSyncedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}
+        </p>
+      </div>
       <DashboardScreenPreloader tenantId={tenantId} />
       {children}
     </div>

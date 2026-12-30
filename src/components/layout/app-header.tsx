@@ -5,11 +5,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { TenantSwitcher } from '@/components/layout/tenant-switcher';
 import { ConnectionStatus } from '@/components/layout/connection-status';
+import { MobileMoreMenu } from '@/components/layout/mobile-more-menu';
 
 type TenantOption = { id: string; name: string };
 
@@ -26,10 +26,9 @@ export function AppHeader({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const supabase = createClient();
 
   const handleSignOut = async () => {
-    const { error } = await supabase.auth.signOut();
+    const { error } = await createClient().auth.signOut();
     if (error) {
       toast.error('Failed to sign out');
     } else {
@@ -48,48 +47,54 @@ export function AppHeader({
     { href: '/reports', label: 'Reports', icon: Receipt },
     { href: '/sync', label: 'Offline Sync', icon: RefreshCw },
   ];
-  
-  // If tenant_admin, give them the admin links
+
   if (userRole === 'tenant_admin') {
     desktopNavItems.push({ href: '/team', label: 'Team', icon: Shield });
     desktopNavItems.push({ href: '/logs', label: 'Logs', icon: Shield });
   }
 
-  // If super_admin, give them a link to the Super Admin Panel
   if (systemRole === 'super_admin') {
     desktopNavItems.push({ href: '/admin', label: 'Admin Panel', icon: Settings });
   }
 
   return (
     <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden">
-      <div className="flex items-center justify-between h-14 px-4 sm:px-6">
-        <div className="flex items-center">
-          {/* Logo / Brand */}
-          <Link href="/" className="flex items-center gap-2 mr-4">
+      <div className="flex h-14 items-center justify-between px-3 sm:h-14 sm:px-6">
+        <div className="flex min-w-0 items-center">
+          <Link href="/" className="flex shrink-0 items-center gap-2 sm:mr-4">
             <div className="rounded-lg bg-primary p-1.5">
               <Package className="h-5 w-5 text-primary-foreground" />
             </div>
-            <span className="font-bold text-lg hidden sm:inline-block">
-              Eatera Foods
-            </span>
+            <span className="hidden font-bold text-lg sm:inline-block">Eatera Foods</span>
           </Link>
 
-          {/* Role Badges */}
-          <div className="hidden sm:flex items-center gap-2 mr-6">
+          <div className="min-w-0 sm:hidden">
+            {systemRole === 'super_admin' && tenants.length > 0 && selectedTenantId ? (
+              <TenantSwitcher tenants={tenants} selectedTenantId={selectedTenantId} compact />
+            ) : (
+              <span className="block truncate text-sm font-bold">Eatera Foods</span>
+            )}
+            <span className="block max-w-[190px] truncate text-[10px] leading-3 text-slate-500">
+              {systemRole === 'super_admin'
+                ? `Super Admin · Tenant: ${selectedTenantId ?? '—'}`
+                : userRole?.replace('_', ' ') ?? 'Business'}
+            </span>
+          </div>
+
+          <div className="mr-6 hidden items-center gap-2 sm:flex">
             {systemRole === 'super_admin' && (
-              <Badge variant="destructive" className="capitalize text-[10px] leading-none px-2 py-0.5 font-bold">
+              <span className="rounded bg-destructive/10 px-2 py-0.5 text-[10px] font-bold capitalize leading-none text-destructive">
                 Super Admin
-              </Badge>
+              </span>
             )}
             {userRole && (
-              <Badge variant={userRole === 'tenant_admin' ? 'default' : 'secondary'} className="capitalize text-[10px] leading-none px-2 py-0.5">
+              <span className="rounded bg-muted px-2 py-0.5 text-[10px] capitalize leading-none text-muted-foreground">
                 {userRole.replace('_', ' ')}
-              </Badge>
+              </span>
             )}
           </div>
 
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden items-center gap-1 md:flex">
             {desktopNavItems.map((item) => {
               const isActive = item.href === '/'
                 ? pathname === '/'
@@ -101,10 +106,10 @@ export function AppHeader({
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    'flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors',
+                    'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                     isActive
                       ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   )}
                 >
                   <Icon className="h-4 w-4" />
@@ -115,40 +120,29 @@ export function AppHeader({
           </nav>
         </div>
 
-        {/* Mobile Brand (centered) */}
-        <div className="absolute left-1/2 -translate-x-1/2 text-center flex flex-col items-center sm:hidden">
-          <span className="font-bold text-lg leading-tight">Eatera Foods</span>
-          <div className="flex gap-1 mt-0.5">
-            {systemRole === 'super_admin' && (
-              <span className="text-[9px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded font-bold capitalize leading-none">Super Admin</span>
-            )}
-            {userRole && (
-              <span className="text-[9px] bg-muted-foreground/10 text-muted-foreground px-1.5 py-0.5 rounded capitalize leading-none">{userRole.replace('_', ' ')}</span>
-            )}
-          </div>
-        </div>
-
-        {/* Logout Button */}
-        <div className="flex items-center gap-2">
-          <ConnectionStatus />
+        <div className="flex shrink-0 items-center gap-2">
+          <Link href="/sync" aria-label="Open sync status" className="flex min-h-11 items-center touch-manipulation">
+            <ConnectionStatus />
+          </Link>
           {systemRole === 'super_admin' && tenants.length > 0 && selectedTenantId && (
             <div className="hidden sm:block">
               <TenantSwitcher tenants={tenants} selectedTenantId={selectedTenantId} />
             </div>
           )}
-          <Button variant="ghost" size="icon" onClick={handleSignOut} title="Sign Out">
-            <LogOut className="w-5 h-5 text-muted-foreground hover:text-destructive" />
+          <div className="sm:hidden">
+            <MobileMoreMenu systemRole={systemRole} userRole={userRole} variant="avatar" />
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => void handleSignOut()}
+            title="Sign Out"
+            className="hidden sm:inline-flex"
+          >
+            <LogOut className="h-5 w-5 text-muted-foreground hover:text-destructive" />
           </Button>
         </div>
       </div>
-      {systemRole === 'super_admin' && tenants.length > 0 && selectedTenantId && (
-        <div className="flex items-center gap-3 border-t px-4 py-2 sm:hidden">
-          <span className="shrink-0 text-xs font-medium text-muted-foreground">Viewing tenant</span>
-          <div className="min-w-0 flex-1">
-            <TenantSwitcher tenants={tenants} selectedTenantId={selectedTenantId} />
-          </div>
-        </div>
-      )}
     </header>
   );
 }

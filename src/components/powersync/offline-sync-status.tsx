@@ -1,10 +1,12 @@
 'use client';
 
 import { usePowerSync, useStatus } from '@powersync/react';
-import { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SupabasePowerSyncConnector } from '@/lib/powersync/connector';
-import { getSyncMode, setSyncMode, subscribeSyncMode, type SyncMode } from '@/lib/powersync/sync-mode';
+import { getSyncMode, setSyncMode, subscribeSyncMode } from '@/lib/powersync/sync-mode';
 import {
   Dialog,
   DialogContent,
@@ -26,7 +28,13 @@ function getNetworkStatus() {
   return navigator.onLine;
 }
 
-export function OfflineSyncStatus() {
+export function OfflineSyncStatus({
+  compact = false,
+  salesCount = 0,
+}: {
+  compact?: boolean;
+  salesCount?: number;
+}) {
   const database = usePowerSync();
   const status = useStatus();
   const isOnline = useSyncExternalStore(subscribeToNetwork, getNetworkStatus, () => false);
@@ -47,19 +55,21 @@ export function OfflineSyncStatus() {
     }
   }, [database, status.connected, syncMode]);
 
-  // Count pending (unsynced) changes whenever upload state changes
-  const refreshPending = useCallback(async () => {
-    try {
-      const batch = await database.getCrudBatch();
-      setPendingChanges(batch ? batch.crud.length : 0);
-    } catch {
-      setPendingChanges(0);
-    }
-  }, [database]);
-
   useEffect(() => {
-    void refreshPending();
-  }, [status.uploading, status.hasSynced, refreshPending]);
+    let active = true;
+    void database.getCrudBatch().then((batch) => {
+      if (active) setPendingChanges(batch ? batch.crud.length : 0);
+    }).catch((cause: unknown) => {
+      if (!active) return;
+      const message = cause instanceof Error ? cause.message : String(cause);
+      setRequestError(`Could not read the local sync queue: ${message}`);
+      console.error('Could not read the local PowerSync change queue:', cause);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [database, status.uploading, status.hasSynced]);
 
   // ── Derived display values ─────────────────────────────────────────
   const isLocalMode = syncMode === 'local';
@@ -171,7 +181,44 @@ export function OfflineSyncStatus() {
 
   return (
     <>
-      <section className="rounded-lg border p-4 space-y-3">
+      {compact ? (
+        <section className="space-y-2">
+          <p
+            role="status"
+            aria-live="polite"
+            className={`text-xs leading-relaxed ${
+              hasSynced ? 'text-slate-600' : 'text-amber-700'
+            }`}
+          >
+            {hasSynced
+              ? pendingChanges === 0
+                ? `All ${salesCount} local sales synced · Queue empty`
+                : `${pendingChanges} local change${pendingChanges === 1 ? '' : 's'} waiting to sync`
+              : 'Waiting for first device sync'}
+          </p>
+          {syncError && (
+            <p role="alert" className="text-xs text-destructive">
+              Sync issue: {syncError}
+            </p>
+          )}
+          {isLocalMode ? (
+            <Link href="/sync" className="inline-flex min-h-11 items-center text-xs font-semibold text-emerald-700 touch-manipulation">
+              Switch to online sync
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled={!isOnline || (isSyncing && !syncError) || isRequestingSync}
+              onClick={() => void syncNow()}
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 touch-manipulation"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isRequestingSync ? 'animate-spin' : ''}`} />
+              {isRequestingSync ? 'Starting sync…' : 'Sync Now'}
+            </button>
+          )}
+        </section>
+      ) : (
+      <section className="space-y-3 rounded-lg border p-4">
         {/* ── Top row: status text + toggle ─────────────────── */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -260,6 +307,7 @@ export function OfflineSyncStatus() {
           </div>
         )}
       </section>
+      )}
 
       {/* ── Confirmation dialog ────────────────────────────────── */}
       <Dialog open={showConfirm} onOpenChange={setShowConfirm}>

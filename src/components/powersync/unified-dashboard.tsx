@@ -1,24 +1,17 @@
 'use client';
 
-import { useQuery, useStatus } from '@powersync/react';
-import { formatCurrency, formatDate } from '@/lib/utils';
-import { StatCard } from '@/components/shared/stat-card';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useQuery } from '@powersync/react';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import {
-  PlusCircle,
-  Package,
-  TrendingUp,
-  TrendingDown,
-  Warehouse,
-  Wallet,
-  CalendarDays,
   AlertTriangle,
+  BarChart3,
+  Box,
+  Cloud,
+  Plus,
   Receipt,
-  FileText,
-  ShoppingCart,
 } from 'lucide-react';
 import { OfflineSyncStatus } from './offline-sync-status';
 
@@ -56,9 +49,24 @@ type ExpenseRow = {
   payment_mode: string | null;
 };
 
-export function UnifiedDashboard({ tenantId }: { tenantId: string }) {
-  const status = useStatus();
+function localDateString(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] ?? '')
+    .join('')
+    .toUpperCase() || '•';
+}
+
+export function UnifiedDashboard({ tenantId }: { tenantId: string }) {
   const items = useQuery<ItemRow>(
     `SELECT id, name, unit, current_stock, purchase_price, sale_price, low_stock_threshold
      FROM items
@@ -88,174 +96,247 @@ export function UnifiedDashboard({ tenantId }: { tenantId: string }) {
     [tenantId],
   );
 
-  const pendingOffline = useQuery<{ count: number }>(
-    `SELECT COUNT(*) AS count FROM invoice_sync_status WHERE tenant_id = ? AND status = 'pending'`,
-    [tenantId],
-  );
-
   const isLoading = items.isLoading || parties.isLoading || invoices.isLoading || expenses.isLoading;
   const error = items.error || parties.error || invoices.error || expenses.error;
+  const now = new Date();
+  const monthStartDate = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthEndDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const previousMonthStartDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const previousMonthEndDate = new Date(now.getFullYear(), now.getMonth(), 0);
+  const monthStart = localDateString(monthStartDate);
+  const monthEnd = localDateString(monthEndDate);
+  const previousMonthStart = localDateString(previousMonthStartDate);
+  const previousMonthEnd = localDateString(previousMonthEndDate);
+  const monthlyInvoices = invoices.data.filter((inv) => inv.invoice_date >= monthStart && inv.invoice_date <= monthEnd);
+  const previousMonthInvoices = invoices.data.filter(
+    (inv) => inv.invoice_date >= previousMonthStart && inv.invoice_date <= previousMonthEnd,
+  );
+  const monthlySales = monthlyInvoices.reduce((sum, inv) => sum + Number(inv.total_amount ?? 0), 0);
+  const previousMonthSales = previousMonthInvoices.reduce((sum, inv) => sum + Number(inv.total_amount ?? 0), 0);
+  const monthlyChange = previousMonthSales > 0
+    ? ((monthlySales - previousMonthSales) / previousMonthSales) * 100
+    : null;
 
   const receivables = parties.data
-    .filter((p) => Number(p.balance ?? 0) > 0)
-    .reduce((sum, p) => sum + Number(p.balance ?? 0), 0);
-
+    .filter((party) => Number(party.balance ?? 0) > 0)
+    .reduce((sum, party) => sum + Number(party.balance ?? 0), 0);
   const payables = parties.data
-    .filter((p) => Number(p.balance ?? 0) < 0)
-    .reduce((sum, p) => sum + Math.abs(Number(p.balance ?? 0)), 0);
-
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
-  const monthlySales = invoices.data
-    .filter((inv) => inv.invoice_date >= monthStart && inv.invoice_date <= monthEnd)
-    .reduce((sum, inv) => sum + Number(inv.total_amount ?? 0), 0);
-
-  const totalInflow = invoices.data.reduce((sum, inv) => sum + Number(inv.amount_paid ?? 0), 0);
+    .filter((party) => Number(party.balance ?? 0) < 0)
+    .reduce((sum, party) => sum + Math.abs(Number(party.balance ?? 0)), 0);
+  const totalInflow = invoices.data.reduce((sum, invoice) => sum + Number(invoice.amount_paid ?? 0), 0);
   const totalOutflow = expenses.data
-    .filter((exp) => exp.payment_status === 'paid' && ['cash', 'bank', 'upi'].includes(exp.payment_mode ?? ''))
-    .reduce((sum, exp) => sum + Number(exp.amount ?? 0), 0);
+    .filter((expense) => expense.payment_status === 'paid' && ['cash', 'bank', 'upi'].includes(expense.payment_mode ?? ''))
+    .reduce((sum, expense) => sum + Number(expense.amount ?? 0), 0);
   const cashInHand = totalInflow - totalOutflow;
-
   const stockValue = items.data.reduce(
     (sum, item) => sum + Number(item.current_stock ?? 0) * Number(item.purchase_price ?? 0),
     0,
   );
+  const lowStockItems = items.data.filter((item) => {
+    if (item.low_stock_threshold === null || item.low_stock_threshold === undefined) return false;
+    return Number(item.current_stock ?? 0) <= Number(item.low_stock_threshold);
+  });
 
-  const lowStockCount = items.data.filter((item) => {
-    const threshold = item.low_stock_threshold;
-    if (threshold === null || threshold === undefined) return false;
-    return Number(item.current_stock ?? 0) <= Number(threshold);
-  }).length;
-
-  const pendingCount = pendingOffline.data[0]?.count ?? 0;
+  const dailySales = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + index);
+    const dateKey = localDateString(date);
+    return monthlyInvoices
+      .filter((invoice) => invoice.invoice_date === dateKey)
+      .reduce((sum, invoice) => sum + Number(invoice.total_amount ?? 0), 0);
+  });
+  const maxDailySales = Math.max(...dailySales, 0);
+  const sparklinePoints = dailySales
+    .map((value, index) => `${index * 12},${maxDailySales === 0 ? 23 : 23 - (value / maxDailySales) * 18}`)
+    .join(' ');
+  const monthLabel = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' })
+    .format(now)
+    .toUpperCase();
 
   return (
-    <div className="px-4 sm:px-6 py-4">
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Live Business Dashboard</h1>
-          <p className="text-muted-foreground text-sm">
-            {new Date().toLocaleDateString('en-IN', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            {status?.hasSynced ? 'Showing local device data (synced).' : 'Showing local device data.'}
-            {pendingCount > 0 ? ` ${pendingCount} pending sync.` : ''}
-          </p>
-        </div>
-        <div className="w-full sm:w-auto">
-          <OfflineSyncStatus />
-        </div>
-      </div>
-
+    <div className="mx-auto max-w-5xl space-y-4 px-4 py-4 sm:px-6 sm:py-6">
       {error ? (
-        <div role="alert" className="mb-6 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+        <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
           Could not read local dashboard data: {error.message}
         </div>
       ) : null}
-
       {isLoading ? (
-        <p role="status" className="mb-6 text-sm text-muted-foreground">Loading local dashboard data…</p>
+        <p role="status" className="text-sm text-muted-foreground">Loading local dashboard data…</p>
       ) : null}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-        <Link href="/sales/new" prefetch={false}>
-          <Button variant="default" className="w-full h-auto flex-col gap-1.5 py-4 bg-primary hover:bg-primary/90">
-            <PlusCircle className="h-6 w-6" />
-            <span className="text-xs font-medium">Add Sale</span>
-          </Button>
-        </Link>
-        <Link href="/expenses" prefetch={false}>
-          <Button variant="outline" className="w-full h-auto flex-col gap-1.5 py-4">
-            <Receipt className="h-6 w-6" />
-            <span className="text-xs font-medium">Add Expense</span>
-          </Button>
-        </Link>
-        <Link href="/items" prefetch={false}>
-          <Button variant="outline" className="w-full h-auto flex-col gap-1.5 py-4">
-            <Package className="h-6 w-6" />
-            <span className="text-xs font-medium">Adjust Stock</span>
-          </Button>
-        </Link>
-        <Link href="/reports" prefetch={false}>
-          <Button variant="outline" className="w-full h-auto flex-col gap-1.5 py-4">
-            <FileText className="h-6 w-6" />
-            <span className="text-xs font-medium">View Reports</span>
-          </Button>
-        </Link>
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
-        <StatCard title="Monthly Sales" value={formatCurrency(monthlySales)} icon={CalendarDays} iconClassName="bg-blue-100 text-blue-600" />
-        <StatCard title="You'll Get" value={formatCurrency(receivables)} icon={TrendingUp} iconClassName="bg-green-100 text-green-600" />
-        <StatCard title="You'll Give" value={formatCurrency(payables)} icon={TrendingDown} iconClassName="bg-red-100 text-red-600" />
-        <StatCard title="Cash-in-Hand" value={formatCurrency(cashInHand)} icon={Wallet} iconClassName="bg-indigo-100 text-indigo-600" />
-        <StatCard title="Stock Value" value={formatCurrency(stockValue)} icon={Warehouse} iconClassName="bg-purple-100 text-purple-600" />
-        <StatCard title="Low Stock Items" value={lowStockCount.toString()} icon={AlertTriangle} iconClassName="bg-amber-100 text-amber-600" />
-      </div>
-
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <ShoppingCart className="h-4 w-4" />
-              Recent Transactions
-            </CardTitle>
-            <Link href="/sales" prefetch={false} className="text-xs text-primary hover:underline">
-              View All →
-            </Link>
+      <section className="rounded-2xl bg-gradient-to-br from-[#064E3B] via-[#065F46] to-[#047857] p-5 text-white shadow-sm">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold tracking-[0.16em] text-emerald-100/80">MONTHLY SALES ({monthLabel})</p>
+            <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">{formatCurrency(monthlySales)}</p>
+            <span className="mt-2 inline-flex rounded-full bg-emerald-300/15 px-2 py-1 text-[10px] font-semibold text-emerald-100">
+              {monthlyChange === null
+                ? '— vs last month'
+                : `${monthlyChange >= 0 ? '+' : ''}${monthlyChange.toFixed(1)}% ${monthlyChange >= 0 ? '↑' : '↓'}`}
+            </span>
           </div>
-        </CardHeader>
-        <CardContent>
-          {invoices.data.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-2">No recent transactions.</p>
-          ) : (
-            <div className="space-y-2">
-              {invoices.data.slice(0, 5).map((inv) => {
-                const total = Number(inv.total_amount ?? 0);
-                const paid = Number(inv.amount_paid ?? 0);
-                const due = Number(inv.balance_due ?? 0);
-                let statusText = 'Unpaid';
-                let badgeVariant: 'default' | 'secondary' | 'destructive' | 'outline' = 'destructive';
-                if ((due <= 0 && total > 0) || total === 0) {
-                  statusText = 'Paid';
-                  badgeVariant = 'default';
-                } else if (paid > 0 && due > 0) {
-                  statusText = 'Partial';
-                  badgeVariant = 'secondary';
-                }
-                return (
-                  <Link
-                    key={inv.id}
-                    href={`/sales/${inv.id}`}
-                    prefetch={false}
-                    className="flex items-center justify-between text-sm hover:bg-muted rounded px-2 py-2 -mx-2 transition-colors"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">#{inv.invoice_number}</span>
-                        <span className="text-muted-foreground truncate">{inv.party_name}</span>
-                      </div>
-                      <span className="text-xs text-muted-foreground">{formatDate(inv.invoice_date)}</span>
-                    </div>
-                    <div className="text-right flex-shrink-0 ml-2 flex flex-col items-end gap-1">
-                      <p className="font-semibold">{formatCurrency(total)}</p>
-                      <Badge variant={badgeVariant} className="text-[10px] px-1.5 py-0 h-4">
-                        {statusText}
-                      </Badge>
-                    </div>
-                  </Link>
-                );
-              })}
+          <svg
+            aria-label="Sales over the last seven days"
+            role="img"
+            viewBox="0 0 72 28"
+            className="mt-2 h-8 w-[72px] shrink-0 overflow-visible text-emerald-200"
+          >
+            <polyline
+              points={sparklinePoints}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+
+        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4 text-xs">
+          <div>
+            <p className="text-emerald-100/70">Cash-in-Hand</p>
+            <p className="mt-1 font-semibold tabular-nums">{formatCurrency(cashInHand)}</p>
+          </div>
+          <div>
+            <p className="text-emerald-100/70">Stock Value</p>
+            <p className="mt-1 font-semibold tabular-nums">{formatCurrency(stockValue)}</p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/15 pt-3 text-xs">
+          <div>
+            <p className="text-emerald-100/70">You&apos;ll Get</p>
+            <p className="mt-1 font-semibold tabular-nums">{formatCurrency(receivables)}</p>
+          </div>
+          <div>
+            <p className="text-emerald-100/70">You&apos;ll Give</p>
+            <p className="mt-1 font-semibold tabular-nums">{formatCurrency(payables)}</p>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Link
+          href="/sales/new"
+          prefetch={false}
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 touch-manipulation"
+        >
+          <Plus className="h-5 w-5" />
+          New Sale
+        </Link>
+        <Link
+          href="/expenses"
+          prefetch={false}
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 touch-manipulation"
+        >
+          <Receipt className="h-5 w-5 text-slate-500" />
+          Expense
+        </Link>
+        <Link
+          href="/items"
+          prefetch={false}
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 touch-manipulation"
+        >
+          <Box className="h-5 w-5 text-slate-500" />
+          Stock Adjust
+        </Link>
+        <Link
+          href="/reports"
+          prefetch={false}
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 touch-manipulation"
+        >
+          <BarChart3 className="h-5 w-5 text-slate-500" />
+          Reports
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Card className="rounded-2xl border-slate-200 shadow-none">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+              <h2 className="text-xs font-semibold text-slate-800">Low Stock Alert</h2>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <Badge variant="secondary" className="mt-3 max-w-full whitespace-normal bg-amber-100 px-2 py-1 text-[10px] leading-tight text-amber-800">
+              {lowStockItems.length === 0
+                ? 'No items need restocking'
+                : lowStockItems.length === 1
+                  ? '1 item needs restocking'
+                  : `${lowStockItems.length} items need restocking`}
+            </Badge>
+            <p className="mt-2 truncate text-[11px] text-slate-500">
+              {lowStockItems[0]
+                ? `${lowStockItems[0].name} · ${lowStockItems[0].current_stock ?? 0} ${lowStockItems[0].unit ?? ''}`
+                : 'No items currently need restocking'}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl border-slate-200 shadow-none">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2">
+              <Cloud className="h-4 w-4 shrink-0 text-emerald-700" />
+              <h2 className="text-xs font-semibold text-slate-800">Offline Sync Status</h2>
+            </div>
+            <OfflineSyncStatus compact salesCount={invoices.data.length} />
+          </CardContent>
+        </Card>
+      </div>
+
+      <section>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-slate-900">Recent Transactions</h2>
+          <Link href="/sales" prefetch={false} className="shrink-0 text-xs font-semibold text-emerald-700 touch-manipulation">
+            View All ({invoices.data.length}) →
+          </Link>
+        </div>
+        <Card className="overflow-hidden rounded-2xl border-slate-200 shadow-none">
+          <CardContent className="p-0">
+            {invoices.data.length === 0 ? (
+              <p className="px-4 py-5 text-sm text-muted-foreground">No recent transactions.</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {invoices.data.slice(0, 5).map((invoice) => {
+                  const total = Number(invoice.total_amount ?? 0);
+                  const paid = Number(invoice.amount_paid ?? 0);
+                  const due = Number(invoice.balance_due ?? 0);
+                  const isPaid = (due <= 0 && total > 0) || total === 0;
+                  const statusText = isPaid ? 'Paid' : paid > 0 && due > 0 ? 'Partial' : 'Unpaid';
+
+                  return (
+                    <Link
+                      key={invoice.id}
+                      href={`/sales/${invoice.id}`}
+                      prefetch={false}
+                      className="flex min-h-[72px] items-center gap-3 px-4 py-3 hover:bg-slate-50 touch-manipulation"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600">
+                        {initials(invoice.party_name)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-800">
+                          #{invoice.invoice_number} · {invoice.party_name}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                          {invoice.created_at ? formatDateTime(invoice.created_at) : formatDate(invoice.invoice_date)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <p className="text-sm font-bold text-slate-900 tabular-nums">{formatCurrency(total)}</p>
+                        <Badge
+                          variant={isPaid ? 'default' : statusText === 'Partial' ? 'secondary' : 'destructive'}
+                          className={`h-5 px-2 text-[10px] ${isPaid ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100' : ''}`}
+                        >
+                          {statusText}
+                        </Badge>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </section>
     </div>
   );
 }

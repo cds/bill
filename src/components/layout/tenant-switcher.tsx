@@ -12,9 +12,11 @@ type TenantOption = { id: string; name: string };
 export function TenantSwitcher({
   tenants,
   selectedTenantId,
+  compact = false,
 }: {
   tenants: TenantOption[];
   selectedTenantId: string;
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -40,7 +42,10 @@ export function TenantSwitcher({
   return (
     <>
       <Select value={selectedTenantId} onValueChange={handleChange} disabled={isPending}>
-        <SelectTrigger className="w-full sm:w-52" aria-label="Switch tenant">
+        <SelectTrigger
+          className={compact ? 'min-h-11 w-[min(44vw,12rem)]' : 'w-full sm:w-52'}
+          aria-label="Switch tenant"
+        >
           <SelectValue placeholder="Select tenant" />
         </SelectTrigger>
         <SelectContent>
