@@ -2,9 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings, RefreshCw, FileText } from 'lucide-react';
+import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings, RefreshCw, FileText, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { TenantSwitcher } from '@/components/layout/tenant-switcher';
@@ -48,14 +54,14 @@ export function AppHeader({
     { href: '/sync', label: 'Offline Sync', icon: RefreshCw },
   ];
 
-  if (userRole === 'tenant_admin') {
-    desktopNavItems.push({ href: '/settings/gst', label: 'GST', icon: FileText });
-    desktopNavItems.push({ href: '/team', label: 'Team', icon: Shield });
-    desktopNavItems.push({ href: '/logs', label: 'Logs', icon: Shield });
-  }
+  const canManageTenant = userRole === 'tenant_admin' || systemRole === 'super_admin';
+  const isSettingsActive =
+    pathname.startsWith('/settings') ||
+    pathname.startsWith('/team') ||
+    pathname.startsWith('/logs');
 
   if (systemRole === 'super_admin') {
-    desktopNavItems.push({ href: '/admin', label: 'Admin Panel', icon: Settings });
+    desktopNavItems.push({ href: '/admin', label: 'Admin', icon: Settings });
   }
 
   const selectedTenantName = tenants.find((tenant) => tenant.id === selectedTenantId)?.name;
@@ -125,6 +131,36 @@ export function AppHeader({
                 </Link>
               );
             })}
+            {canManageTenant ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className={cn(
+                    'flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-medium transition-colors lg:px-2.5 lg:text-sm',
+                    isSettingsActive
+                      ? 'bg-primary/10 text-primary'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                >
+                  <Settings className="h-4 w-4 shrink-0" />
+                  <span>Settings</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-44">
+                  <DropdownMenuItem render={<Link href="/settings/gst" />}>
+                    <FileText className="h-4 w-4" />
+                    GST Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuItem render={<Link href="/team" />}>
+                    <Shield className="h-4 w-4" />
+                    Team
+                  </DropdownMenuItem>
+                  <DropdownMenuItem render={<Link href="/logs" />}>
+                    <Shield className="h-4 w-4" />
+                    Logs
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </nav>
         </div>
 

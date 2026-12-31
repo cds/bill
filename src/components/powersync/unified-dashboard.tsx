@@ -10,6 +10,7 @@ import {
   BarChart3,
   Box,
   Cloud,
+  FileText,
   Plus,
   Receipt,
 } from 'lucide-react';
@@ -94,6 +95,17 @@ export function UnifiedDashboard({ tenantId }: { tenantId: string }) {
      FROM expenses
      WHERE tenant_id = ? AND deleted_at IS NULL`,
     [tenantId],
+  );
+
+  const gstProfile = useQuery<{ gst_registered: number | boolean | null; gstin: string | null }>(
+    `SELECT gst_registered, gstin
+     FROM tenant_gst_profiles
+     WHERE tenant_id = ?
+     LIMIT 1`,
+    [tenantId],
+  );
+  const hasGstConfigured = Boolean(
+    gstProfile.data[0]?.gst_registered && gstProfile.data[0]?.gstin,
   );
 
   const isLoading = items.isLoading || parties.isLoading || invoices.isLoading || expenses.isLoading;
@@ -214,6 +226,22 @@ export function UnifiedDashboard({ tenantId }: { tenantId: string }) {
         </div>
       </section>
 
+      {!gstProfile.isLoading && !gstProfile.error && !hasGstConfigured ? (
+        <Link
+          href="/settings/gst"
+          prefetch={false}
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm transition-colors hover:bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50"
+        >
+          <span className="flex min-w-0 items-center gap-2.5 text-emerald-900 dark:text-emerald-200">
+            <FileText className="h-4 w-4 shrink-0" />
+            <span className="truncate font-medium">Set up GSTIN &amp; address to issue GST Tax Invoices</span>
+          </span>
+          <span className="shrink-0 text-xs font-semibold text-emerald-700 underline dark:text-emerald-300">
+            GST Settings
+          </span>
+        </Link>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-3">
         <Link
           href="/sales/new"
@@ -248,6 +276,22 @@ export function UnifiedDashboard({ tenantId }: { tenantId: string }) {
           Reports
         </Link>
       </div>
+
+      {!gstProfile.isLoading && !gstProfile.error && !hasGstConfigured ? (
+        <Link
+          href="/settings/gst"
+          prefetch={false}
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm transition-colors hover:bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50"
+        >
+          <span className="flex min-w-0 items-center gap-2.5 text-emerald-900 dark:text-emerald-200">
+            <FileText className="h-4 w-4 shrink-0" />
+            <span className="truncate font-medium">Set up GSTIN &amp; address to issue GST Tax Invoices</span>
+          </span>
+          <span className="shrink-0 text-xs font-semibold text-emerald-700 underline dark:text-emerald-300">
+            GST Settings
+          </span>
+        </Link>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-3">
         <Card className="rounded-2xl border-slate-200 shadow-none">

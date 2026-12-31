@@ -43,9 +43,10 @@ export function MobileMoreMenu({
     router.refresh();
   };
 
+  const canManageTenant = userRole === 'tenant_admin' || systemRole === 'super_admin';
   const visibleLinks = [
     ...links,
-    ...(userRole === 'tenant_admin'
+    ...(canManageTenant
       ? [
           { href: '/settings/gst', label: 'GST Settings', icon: FileText },
           { href: '/team', label: 'Team', icon: Shield },

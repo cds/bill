@@ -5,8 +5,8 @@ import { useState } from 'react';
 import { usePowerSyncOrNull, useQuery } from '@powersync/react';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Plus } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { FileText, Plus } from 'lucide-react';
 import { SyncBadge } from '@/components/powersync/sync-badge';
 import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
 import {
@@ -145,18 +145,28 @@ export function OfflineSales({
               : 'Synced sales history · New sales save and sync automatically'}
           </p>
         </div>
-        {onNewSale ? (
-          <Button onClick={onNewSale} size="sm" className="gap-1.5">
-            <Plus className="h-4 w-4" /> Add Sale
-          </Button>
-        ) : (
-          <Link
-            href="/sales/new"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            <Plus className="h-4 w-4 mr-1.5" /> Add Sale
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isOfflineMode ? (
+            <Link
+              href="/settings/gst"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              <FileText className="mr-1.5 h-4 w-4" /> GST Settings
+            </Link>
+          ) : null}
+          {onNewSale ? (
+            <Button onClick={onNewSale} size="sm" className="gap-1.5">
+              <Plus className="h-4 w-4" /> Add Sale
+            </Button>
+          ) : (
+            <Link
+              href="/sales/new"
+              className="inline-flex items-center justify-center rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="h-4 w-4 mr-1.5" /> Add Sale
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="space-y-4">
