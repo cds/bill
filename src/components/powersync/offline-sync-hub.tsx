@@ -37,8 +37,11 @@ type InvoiceMismatchRow = {
   invoice_date: string;
   party_name: string;
   total_amount: number;
+  document_type?: string | null;
+  place_of_supply_state_code?: string | null;
   offline_payload_snapshot: string | Record<string, unknown> | null;
   item_name: string | null;
+  hsn_code?: string | null;
   unit: string | null;
   quantity: number | null;
   rate: number | null;
@@ -98,7 +101,8 @@ const ENTRY_QUERY = `
 const INVOICE_MISMATCH_QUERY = `
   SELECT o.id AS record_id, o.estimated_total AS local_total,
          i.invoice_date, i.party_name, i.total_amount,
-         i.offline_payload_snapshot, ii.item_name, ii.unit, ii.quantity, ii.rate,
+         i.document_type, i.place_of_supply_state_code,
+         i.offline_payload_snapshot, ii.item_name, ii.hsn_code, ii.unit, ii.quantity, ii.rate,
          ii.tax_percent, ii.discount_percent
   FROM offline_invoices o
   JOIN invoice_sync_status s ON s.id = o.id
@@ -155,6 +159,20 @@ export function OfflineSyncHub({ tenantId }: { tenantId: string }) {
       if (payload.party_name !== first.party_name) fields.push('Customer name differs');
       if (payload.invoice_date !== first.invoice_date) fields.push('Invoice date differs');
       if (Math.abs(first.local_total - first.total_amount) > 0.01) fields.push('Invoice total differs');
+      const payloadGst = payload.gst_details && typeof payload.gst_details === 'object'
+        ? payload.gst_details as Record<string, unknown>
+        : null;
+      if (payloadGst?.document_type && first.document_type && payloadGst.document_type !== first.document_type) {
+        fields.push('Document type differs');
+      }
+      if (
+        payloadGst?.document_type === 'gst_tax_invoice' &&
+        payloadGst.place_of_supply_state_code &&
+        first.place_of_supply_state_code &&
+        payloadGst.place_of_supply_state_code !== first.place_of_supply_state_code
+      ) {
+        fields.push('Place of supply differs');
+      }
       const expected = payload.items;
       const actual = rows.filter((row) => row.item_name !== null);
       if (!Array.isArray(expected)) {

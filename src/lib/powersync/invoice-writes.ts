@@ -1,15 +1,29 @@
 import 'client-only';
 
 import type { CommonPowerSyncDatabase } from '@powersync/web';
+import type { GstDetailsInput, GstDocumentType } from '@/lib/gst';
 
 export type NewOfflineInvoiceItem = {
   item_id: string | null;
   item_name: string;
+  hsn_code?: string | null;
   quantity: number;
   unit: string;
   rate: number;
   tax_percent: number;
   discount_percent: number;
+};
+
+export type OfflineInvoiceTaxSummary = {
+  subtotal: number;
+  discount_amount: number;
+  taxable_amount: number;
+  cgst_amount: number;
+  sgst_amount: number;
+  igst_amount: number;
+  tax_amount: number;
+  total_amount: number;
+  supply_type: 'intrastate' | 'interstate' | null;
 };
 
 export type NewOfflineInvoice = {
@@ -23,14 +37,19 @@ export type NewOfflineInvoice = {
   notes: string | null;
   items: NewOfflineInvoiceItem[];
   estimated_total: number;
+  document_type?: GstDocumentType | null;
+  gst_details?: GstDetailsInput | null;
+  tax_summary?: OfflineInvoiceTaxSummary | null;
 };
 
 export type OfflineInvoiceStatus = 'pending' | 'synced' | 'rejected';
 
-export type OfflineInvoiceRow = Omit<NewOfflineInvoice, 'items'> & {
+export type OfflineInvoiceRow = Omit<NewOfflineInvoice, 'items' | 'gst_details' | 'tax_summary'> & {
   id: string;
   tenant_id: string;
   items: NewOfflineInvoiceItem[] | string;
+  gst_details?: GstDetailsInput | string | null;
+  tax_summary?: OfflineInvoiceTaxSummary | string | null;
   created_at: string;
 };
 
@@ -71,12 +90,15 @@ export async function saveInvoiceLocally(
 
   const id = globalThis.crypto.randomUUID();
   const now = new Date().toISOString();
+  const documentType = invoice.document_type ?? invoice.gst_details?.document_type ?? 'legacy';
+  const serializedGstDetails = invoice.gst_details ? JSON.stringify(invoice.gst_details) : null;
+  const serializedTaxSummary = invoice.tax_summary ? JSON.stringify(invoice.tax_summary) : null;
   await database.writeTransaction(async (transaction) => {
     await transaction.execute(
       `INSERT INTO offline_invoices
         (id, tenant_id, invoice_date, invoice_time, party_id, party_name, payment_type, payment_method,
-         amount_paid, notes, items, estimated_total, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         amount_paid, notes, items, estimated_total, document_type, gst_details, tax_summary, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         tenantId,
@@ -90,14 +112,17 @@ export async function saveInvoiceLocally(
         invoice.notes,
         JSON.stringify(invoice.items),
         invoice.estimated_total,
+        documentType,
+        serializedGstDetails,
+        serializedTaxSummary,
         now,
       ],
     );
     await transaction.execute(
       `INSERT INTO offline_invoice_receipts
         (id, tenant_id, invoice_date, invoice_time, party_id, party_name, payment_type, payment_method,
-         amount_paid, notes, items, estimated_total, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         amount_paid, notes, items, estimated_total, document_type, gst_details, tax_summary, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         tenantId,
@@ -111,6 +136,9 @@ export async function saveInvoiceLocally(
         invoice.notes,
         JSON.stringify(invoice.items),
         invoice.estimated_total,
+        documentType,
+        serializedGstDetails,
+        serializedTaxSummary,
         now,
       ],
     );
@@ -172,6 +200,24 @@ export async function retryOfflineInvoice(
     return 'rejected' as const;
   }
 
+  let gstDetails: GstDetailsInput | null = null;
+  if (invoice.gst_details) {
+    try {
+      gstDetails = typeof invoice.gst_details === 'string'
+        ? JSON.parse(invoice.gst_details) as GstDetailsInput
+        : invoice.gst_details;
+    } catch {
+      await setInvoiceSyncStatus(
+        database,
+        invoice.id,
+        invoice.tenant_id,
+        'rejected',
+        'The saved GST snapshot could not be read. Create a corrected new invoice.',
+      );
+      return 'rejected' as const;
+    }
+  }
+
   const response = await fetch('/api/offline/invoices', {
     method: 'POST',
     credentials: 'same-origin',
@@ -190,6 +236,7 @@ export async function retryOfflineInvoice(
       amount_paid: invoice.amount_paid,
       notes: invoice.notes,
       items,
+      ...(gstDetails ? { gst_details: gstDetails } : {}),
     }),
   });
 

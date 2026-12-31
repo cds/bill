@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LayoutGrid, LogOut, Receipt, RefreshCw, Settings, Shield, ShoppingCart } from 'lucide-react';
+import { FileText, LayoutGrid, LogOut, Receipt, RefreshCw, Settings, Shield, ShoppingCart } from 'lucide-react';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -47,6 +47,7 @@ export function MobileMoreMenu({
     ...links,
     ...(userRole === 'tenant_admin'
       ? [
+          { href: '/settings/gst', label: 'GST Settings', icon: FileText },
           { href: '/team', label: 'Team', icon: Shield },
           { href: '/logs', label: 'Logs', icon: Shield },
         ]

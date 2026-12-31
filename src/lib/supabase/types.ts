@@ -3,6 +3,12 @@
 // Hand-written types matching the Supabase schema
 // ============================================================
 
+import type {
+  GstDocumentType,
+  GstRegistrationType,
+  GstSupplyType,
+} from '@/lib/gst';
+
 export type Business = {
   id: string;
   name: string;
@@ -42,13 +48,44 @@ export type InsertItem = Omit<Item, 'id' | 'business_id' | 'created_at' | 'updat
 
 export type UpdateItem = Partial<InsertItem>;
 
+export type TenantGstProfile = {
+  id: string;
+  tenant_id: string;
+  legal_name: string;
+  trade_name: string | null;
+  gst_registered: boolean;
+  gstin: string | null;
+  address_line1: string;
+  address_line2: string | null;
+  city: string;
+  state_code: string;
+  state_name: string;
+  pincode: string | null;
+  country: string;
+  profile_version: number;
+  effective_from: string;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+};
+
 export type Party = {
   id: string;
   business_id: string;
+  tenant_id?: string;
   name: string;
   billing_name: string | null;
   phone: string | null;
   address: string | null;
+  gstin?: string | null;
+  gst_registration_type?: GstRegistrationType;
+  address_line1?: string | null;
+  address_line2?: string | null;
+  city?: string | null;
+  state_code?: string | null;
+  state_name?: string | null;
+  pincode?: string | null;
+  country?: string;
   type: 'customer' | 'supplier';
   balance: number;
   created_at: string;
@@ -65,6 +102,7 @@ export type UpdateParty = Partial<InsertParty>;
 export type Invoice = {
   id: string;
   business_id: string;
+  tenant_id?: string;
   invoice_number: number;
   invoice_date: string;
   party_id: string | null;
@@ -78,6 +116,28 @@ export type Invoice = {
   amount_paid: number;
   balance_due: number;
   notes: string | null;
+  document_type?: GstDocumentType;
+  tax_calculation_version?: string | null;
+  seller_legal_name?: string | null;
+  seller_trade_name?: string | null;
+  seller_gstin?: string | null;
+  seller_address?: string | null;
+  seller_state_code?: string | null;
+  seller_state_name?: string | null;
+  seller_profile_version?: number | null;
+  buyer_name?: string | null;
+  buyer_gstin?: string | null;
+  buyer_registration_type?: GstRegistrationType | null;
+  buyer_address?: string | null;
+  buyer_state_code?: string | null;
+  buyer_state_name?: string | null;
+  place_of_supply_state_code?: string | null;
+  place_of_supply_state_name?: string | null;
+  supply_type?: GstSupplyType | null;
+  taxable_amount?: number | null;
+  cgst_amount?: number | null;
+  sgst_amount?: number | null;
+  igst_amount?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -90,9 +150,11 @@ export type InsertInvoice = Omit<Invoice, 'id' | 'business_id' | 'invoice_number
 export type InvoiceItem = {
   id: string;
   business_id: string;
+  tenant_id?: string;
   invoice_id: string;
   item_id: string | null;
   item_name: string;
+  hsn_code?: string | null;
   quantity: number;
   unit: string;
   rate: number;
@@ -100,6 +162,13 @@ export type InvoiceItem = {
   tax_amount: number;
   discount_percent: number;
   discount_amount: number;
+  taxable_value?: number | null;
+  cgst_rate?: number | null;
+  cgst_amount?: number | null;
+  sgst_rate?: number | null;
+  sgst_amount?: number | null;
+  igst_rate?: number | null;
+  igst_amount?: number | null;
   amount: number;
   created_at: string;
 };

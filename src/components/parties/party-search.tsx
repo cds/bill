@@ -34,13 +34,24 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
+export type SelectedParty = {
+  id: string;
+  name: string;
+  billing_name?: string | null;
+  gstin?: string | null;
+  gst_registration_type?: 'registered' | 'unregistered';
+  state_code?: string | null;
+  state_name?: string | null;
+  address?: string | null;
+};
+
 export function PartySearch({
   value,
   onSelect,
   tenantId,
 }: {
   value: { id: string; name: string } | null;
-  onSelect: (party: { id: string; name: string }) => void;
+  onSelect: (party: SelectedParty) => void;
   tenantId?: string;
 }) {
   if (tenantId) {
@@ -51,7 +62,7 @@ export function PartySearch({
 
 type PartySearchProps = {
   value: { id: string; name: string } | null;
-  onSelect: (party: { id: string; name: string }) => void;
+  onSelect: (party: SelectedParty) => void;
 };
 
 type PartyOption = {
@@ -59,7 +70,23 @@ type PartyOption = {
   name: string;
   billing_name?: string | null;
   phone: string | null;
+  address?: string | null;
+  gstin?: string | null;
+  gst_registration_type?: 'registered' | 'unregistered' | null;
+  state_code?: string | null;
+  state_name?: string | null;
 };
+
+function toSelectedParty(party: PartyOption): SelectedParty {
+  const selected: SelectedParty = { id: party.id, name: party.name };
+  if (party.billing_name) selected.billing_name = party.billing_name;
+  if (party.gstin) selected.gstin = party.gstin;
+  if (party.gst_registration_type) selected.gst_registration_type = party.gst_registration_type;
+  if (party.state_code) selected.state_code = party.state_code;
+  if (party.state_name) selected.state_name = party.state_name;
+  if (party.address) selected.address = party.address;
+  return selected;
+}
 
 type CreatePartyInput = {
   name: string;
@@ -76,7 +103,7 @@ function LocalPartySearch({
   const database = usePowerSyncOrNull();
   const isOfflineMode = useOfflineScreenMode();
   const result = useQuery<PartyOption>(
-    `SELECT id, name, billing_name, phone
+    `SELECT id, name, billing_name, phone, address, gstin, gst_registration_type, state_code, state_name
      FROM parties
      WHERE tenant_id = ? AND deleted_at IS NULL AND type = 'customer'
      ORDER BY name`,
@@ -185,7 +212,7 @@ function OnlinePartySearch({ value, onSelect }: PartySearchProps) {
       [...prev, newParty].sort((a, b) => a.name.localeCompare(b.name)),
     );
     toast.success('Party added and selected');
-    return { id: newParty.id, name: newParty.name };
+    return toSelectedParty(newParty);
   };
 
   return (
@@ -224,7 +251,7 @@ function PartySelectorView({
   isLoading: boolean;
   loadError: string | null;
   onRetry: () => void;
-  onCreateParty: (input: CreatePartyInput) => Promise<{ id: string; name: string }>;
+  onCreateParty: (input: CreatePartyInput) => Promise<SelectedParty>;
   subtitle: string;
   saveLabel: string;
   emptyLabel: string;
@@ -433,7 +460,7 @@ function PartySelectorView({
                       role="option"
                       aria-selected={isSelected}
                       onClick={() => {
-                        onSelect({ id: party.id, name: party.name });
+                        onSelect(toSelectedParty(party));
                         handleOpenChange(false);
                       }}
                       className={cn(

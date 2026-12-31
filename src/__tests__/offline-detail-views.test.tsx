@@ -83,7 +83,96 @@ describe('offline detail views', () => {
       expect(container.textContent).toContain('Metro Retailers');
       expect(container.textContent).toContain('Premium Basmati Rice');
       expect(container.textContent).toContain('Paid');
-      expect(container.textContent).toContain('Print receipt');
+      expect(container.textContent).toContain('Legacy / Non-GST');
+      expect(container.textContent).toContain('Print / PDF');
+    });
+
+    it('renders GST tax invoice breakup with seller/buyer GSTIN, HSN summary, and CGST/SGST', async () => {
+      mockUseQuery.mockImplementation((sql: string) => {
+        if (sql.includes('FROM invoices')) {
+          return {
+            data: [{
+              id: 'inv-gst-1',
+              invoice_number: 2001,
+              invoice_date: '2026-12-31',
+              party_name: 'Shanti Traders',
+              payment_type: 'cash',
+              payment_method: 'upi',
+              subtotal: 100,
+              discount_amount: 10,
+              taxable_amount: 90,
+              cgst_amount: 8.1,
+              sgst_amount: 8.1,
+              igst_amount: 0,
+              tax_amount: 16.2,
+              total_amount: 106.2,
+              amount_paid: 106.2,
+              balance_due: 0,
+              document_type: 'gst_tax_invoice',
+              tax_calculation_version: 'gst_v1',
+              seller_legal_name: 'Eatera Foods Pvt Ltd',
+              seller_trade_name: 'Eatera Foods',
+              seller_gstin: '27AAPFU0939F1ZV',
+              seller_address: 'Pune - 411001, Maharashtra (27)',
+              seller_state_code: '27',
+              seller_state_name: 'Maharashtra',
+              buyer_name: 'Shanti Traders',
+              buyer_gstin: '27AAPFU0939F1ZV',
+              buyer_registration_type: 'registered',
+              buyer_state_code: '27',
+              buyer_state_name: 'Maharashtra',
+              place_of_supply_state_code: '27',
+              place_of_supply_state_name: 'Maharashtra',
+              supply_type: 'intrastate',
+              notes: null,
+              created_at: '2026-12-31T10:00:00Z',
+              deleted_at: null,
+            }],
+            isLoading: false,
+            error: null,
+          };
+        }
+        if (sql.includes('FROM invoice_items')) {
+          return {
+            data: [{
+              id: 'line-gst-1',
+              item_name: 'Snack Pack',
+              hsn_code: '2106',
+              quantity: 1,
+              unit: 'Pcs',
+              rate: 100,
+              discount_percent: 10,
+              discount_amount: 10,
+              taxable_value: 90,
+              tax_percent: 18,
+              cgst_rate: 9,
+              cgst_amount: 8.1,
+              sgst_rate: 9,
+              sgst_amount: 8.1,
+              igst_rate: 0,
+              igst_amount: 0,
+              tax_amount: 16.2,
+              amount: 106.2,
+              deleted_at: null,
+            }],
+            isLoading: false,
+            error: null,
+          };
+        }
+        return { data: [], isLoading: false, error: null };
+      });
+
+      await act(async () => {
+        root.render(<OfflineInvoiceDetail tenantId="tenant-1" invoiceId="inv-gst-1" />);
+      });
+
+      expect(container.textContent).toContain('TAX INVOICE');
+      expect(container.textContent).toContain('27AAPFU0939F1ZV');
+      expect(container.textContent).toContain('HSN/SAC Tax Summary');
+      expect(container.textContent).toContain('2106');
+      expect(container.textContent).toContain('CGST');
+      expect(container.textContent).toContain('SGST');
+      expect(container.textContent).toContain('₹106.20');
     });
 
     it('renders a pending offline sale with its entered date and time', async () => {

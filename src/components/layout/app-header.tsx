@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings, RefreshCw } from 'lucide-react';
+import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings, RefreshCw, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
@@ -49,6 +49,7 @@ export function AppHeader({
   ];
 
   if (userRole === 'tenant_admin') {
+    desktopNavItems.push({ href: '/settings/gst', label: 'GST', icon: FileText });
     desktopNavItems.push({ href: '/team', label: 'Team', icon: Shield });
     desktopNavItems.push({ href: '/logs', label: 'Logs', icon: Shield });
   }

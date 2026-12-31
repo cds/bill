@@ -1,33 +1,46 @@
 'use client';
 
-import { useState, useReducer, useRef } from 'react';
+import { useEffect, useState, useReducer, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { formatCurrency, tempId } from '@/lib/utils';
-import { PartySearch } from '@/components/parties/party-search';
+import { PartySearch, type SelectedParty } from '@/components/parties/party-search';
 import { LineItemRow } from './line-item-row';
 import { ItemSelector } from './item-selector';
-import { ArrowLeft, Plus, Save } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Plus, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
-import { Invoice } from '@/lib/supabase/types';
+import { Invoice, type TenantGstProfile } from '@/lib/supabase/types';
 import type { Item } from '@/lib/supabase/types';
 import { usePowerSyncOrNull } from '@powersync/react';
 import { saveInvoiceLocally } from '@/lib/powersync/invoice-writes';
 import { OfflineInvoiceStatusList } from './offline-invoice-status';
 import { getSyncMode } from '@/lib/powersync/sync-mode';
+import {
+  GST_CALCULATION_VERSION,
+  INDIAN_STATES,
+  calculateGstInvoice,
+  formatStructuredAddress,
+  getStateCodeFromGstin,
+  getStateName,
+  type GstDetailsInput,
+  type GstDocumentType,
+  type GstSellerSnapshot,
+} from '@/lib/gst';
 
 type LineItem = {
   tempId: string;
   item_id: string | null;
   item_name: string;
+  hsn_code?: string | null;
   quantity: number;
   unit: string;
   rate: number;
@@ -40,7 +53,7 @@ type InvoiceFormState = {
   invoice_time: string;
   payment_type: 'cash' | 'credit';
   payment_method: 'cash' | 'upi' | 'bank';
-  party: { id: string; name: string } | null;
+  party: SelectedParty | null;
   lineItems: LineItem[];
   amount_paid: number;
   notes: string;
@@ -51,7 +64,7 @@ type Action =
   | { type: 'SET_TIME'; payload: string }
   | { type: 'SET_PAYMENT_TYPE'; payload: 'cash' | 'credit' }
   | { type: 'SET_PAYMENT_METHOD'; payload: string }
-  | { type: 'SET_PARTY'; payload: { id: string; name: string } | null }
+  | { type: 'SET_PARTY'; payload: SelectedParty | null }
   | { type: 'ADD_ITEM'; payload: LineItem }
   | { type: 'UPDATE_ITEM'; payload: { tempId: string; updates: Partial<LineItem> } }
   | { type: 'REMOVE_ITEM'; payload: string }
@@ -63,6 +76,7 @@ type ExistingInvoiceItem = {
   id: string;
   item_id: string | null;
   item_name: string;
+  hsn_code?: string | null;
   quantity: number;
   unit: string;
   rate: number;
@@ -81,11 +95,22 @@ const getInitialState = (
     invoice_time: now.toTimeString().slice(0, 5),
     payment_type: invoice?.payment_type ?? 'cash',
     payment_method: invoice?.payment_method ?? 'cash',
-    party: invoice?.party_id ? { id: invoice.party_id, name: invoice.party_name } : null,
+    party: invoice?.party_id
+      ? {
+          id: invoice.party_id,
+          name: invoice.party_name,
+          gstin: invoice.buyer_gstin ?? null,
+          gst_registration_type: invoice.buyer_registration_type ?? undefined,
+          state_code: invoice.buyer_state_code ?? null,
+          state_name: invoice.buyer_state_name ?? null,
+          address: invoice.buyer_address ?? null,
+        }
+      : null,
     lineItems: invoiceItems.filter((item) => !item.deleted_at).map((item) => ({
       tempId: tempId(),
       item_id: item.item_id,
       item_name: item.item_name,
+      hsn_code: item.hsn_code ?? null,
       quantity: Number(item.quantity),
       unit: item.unit,
       rate: Number(item.rate),
@@ -162,37 +187,144 @@ export function InvoiceForm({
   const [isItemSelectorOpen, setIsItemSelectorOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [changeReason, setChangeReason] = useState('');
+  const [sellerProfile, setSellerProfile] = useState<TenantGstProfile | null>(null);
+  const [documentType, setDocumentType] = useState<GstDocumentType>(
+    invoice?.document_type ?? 'non_gst',
+  );
+  const [placeOfSupplyStateCode, setPlaceOfSupplyStateCode] = useState<string>(
+    invoice?.place_of_supply_state_code ?? '',
+  );
   const createOperationRef = useRef<{ payload: string; id: string } | null>(null);
 
-  // Auto-calculations
-  const itemsWithAmounts = state.lineItems.map((item) => {
-    const baseAmount = item.quantity * item.rate;
-    const discountAmount = baseAmount * (item.discount_percent / 100);
-    const afterDiscount = baseAmount - discountAmount;
-    const taxAmount = afterDiscount * (item.tax_percent / 100);
+  // Load tenant GST seller profile (local PowerSync DB when available, otherwise API)
+  useEffect(() => {
+    if (invoice) return; // Edit keeps the invoice's original seller snapshot
+    let cancelled = false;
 
+    const loadProfile = async () => {
+      try {
+        let profile: TenantGstProfile | null = null;
+        if (itemLookupTenantId && database) {
+          const localProfile = await database.getOptional<
+            Omit<TenantGstProfile, 'gst_registered'> & { gst_registered: number | boolean }
+          >(
+            `SELECT * FROM tenant_gst_profiles WHERE tenant_id = ? LIMIT 1`,
+            [itemLookupTenantId],
+          );
+          if (localProfile) {
+            profile = {
+              ...localProfile,
+              gst_registered: Boolean(localProfile.gst_registered),
+            };
+          }
+        } else if (!itemLookupTenantId) {
+          const res = await fetch('/api/gst-profile');
+          if (res.ok) {
+            profile = (await res.json()) as TenantGstProfile | null;
+          }
+        }
+
+        if (!cancelled && profile) {
+          setSellerProfile(profile);
+          if (profile.gst_registered && profile.gstin) {
+            setDocumentType('gst_tax_invoice');
+          }
+        }
+      } catch (err) {
+        console.error('Could not load seller GST profile:', err);
+      }
+    };
+
+    void loadProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [database, invoice, itemLookupTenantId]);
+
+  const effectiveSellerSnapshot: GstSellerSnapshot | null = invoice?.seller_gstin
+    ? {
+        legal_name: invoice.seller_legal_name ?? '',
+        trade_name: invoice.seller_trade_name ?? null,
+        gstin: invoice.seller_gstin,
+        address: invoice.seller_address ?? null,
+        state_code: invoice.seller_state_code ?? '',
+        state_name: invoice.seller_state_name ?? '',
+        profile_version: invoice.seller_profile_version ?? null,
+      }
+    : sellerProfile?.gst_registered && sellerProfile.gstin
+      ? {
+          legal_name: sellerProfile.legal_name,
+          trade_name: sellerProfile.trade_name ?? null,
+          gstin: sellerProfile.gstin,
+          address: formatStructuredAddress(sellerProfile),
+          state_code: sellerProfile.state_code,
+          state_name: sellerProfile.state_name,
+          profile_version: sellerProfile.profile_version,
+        }
+      : null;
+
+  const isGstInvoice = documentType === 'gst_tax_invoice';
+  const hasRegisteredSeller = Boolean(effectiveSellerSnapshot?.gstin && effectiveSellerSnapshot?.state_code);
+  const canIssueGstInvoice = Boolean(invoice?.document_type === 'gst_tax_invoice' || hasRegisteredSeller);
+
+  // Canonical tax calculation (exact decimal match with Postgres RPC)
+  const gstTotals = calculateGstInvoice(
+    state.lineItems.map((item) => ({
+      quantity: item.quantity,
+      rate: item.rate,
+      discount_percent: item.discount_percent,
+      tax_percent: item.tax_percent,
+      hsn_code: item.hsn_code ?? null,
+    })),
+    {
+      document_type: documentType,
+      seller_state_code: effectiveSellerSnapshot?.state_code ?? null,
+      place_of_supply_state_code: placeOfSupplyStateCode || null,
+    },
+  );
+
+  const itemsWithAmounts = state.lineItems.map((item, idx) => {
+    const calc = gstTotals.lines[idx];
     return {
       ...item,
-      amount: afterDiscount + taxAmount,
-      baseAmount,
-      taxAmount,
-      discountAmount,
+      amount: calc.line_total,
+      baseAmount: calc.base_amount,
+      taxAmount: calc.tax_amount,
+      discountAmount: calc.discount_amount,
+      taxableValue: calc.taxable_value,
+      cgstRate: calc.cgst_rate,
+      cgstAmount: calc.cgst_amount,
+      sgstRate: calc.sgst_rate,
+      sgstAmount: calc.sgst_amount,
+      igstRate: calc.igst_rate,
+      igstAmount: calc.igst_amount,
     };
   });
 
-  const subtotal = itemsWithAmounts.reduce((total, item) => total + item.baseAmount, 0);
-  const totalDiscount = itemsWithAmounts.reduce((total, item) => total + item.discountAmount, 0);
-  const totalTax = itemsWithAmounts.reduce((total, item) => total + item.taxAmount, 0);
-  const grandTotal = subtotal - totalDiscount + totalTax;
+  const subtotal = gstTotals.subtotal;
+  const totalDiscount = gstTotals.discount_amount;
+  const taxableAmount = gstTotals.taxable_amount;
+  const cgstTotal = gstTotals.cgst_amount;
+  const sgstTotal = gstTotals.sgst_amount;
+  const igstTotal = gstTotals.igst_amount;
+  const totalTax = gstTotals.tax_amount;
+  const grandTotal = gstTotals.total_amount;
   
-  // For cash payments, assume fully paid unless explicitly changed if we wanted, 
-  // but prompt says "Payment (only shown when payment_type='credit'): Amount Received input"
-  // So for cash, balance Due = 0 always by definition. We'll set amount_paid to grandTotal on submit if cash.
   const actualAmountPaid = state.payment_type === 'cash' ? grandTotal : state.amount_paid;
   const balanceDue = Math.max(0, grandTotal - actualAmountPaid);
 
+  const handlePartySelect = (party: SelectedParty) => {
+    dispatch({ type: 'SET_PARTY', payload: party });
+    const derivedState = party.state_code || getStateCodeFromGstin(party.gstin);
+    if (derivedState) {
+      setPlaceOfSupplyStateCode(derivedState);
+    } else if (!invoice) {
+      setPlaceOfSupplyStateCode('');
+    }
+  };
+
   const handleItemQuantityChange = (
-    item: Pick<Item, 'id' | 'name' | 'unit' | 'sale_price'>,
+    item: Pick<Item, 'id' | 'name' | 'unit' | 'sale_price'> & { hsn_code?: string | null },
     quantity: number,
   ) => {
     const existingItem = state.lineItems.find((lineItem) => lineItem.item_id === item.id);
@@ -216,6 +348,7 @@ export function InvoiceForm({
           tempId: tempId(),
           item_id: item.id,
           item_name: item.name,
+          hsn_code: item.hsn_code ?? null,
           quantity,
           unit: item.unit,
           rate: item.sale_price || 0,
@@ -235,10 +368,39 @@ export function InvoiceForm({
       toast.error('Please add at least one item.');
       return;
     }
+    if (isGstInvoice && !hasRegisteredSeller) {
+      toast.error('Configure your seller GST profile before saving a GST tax invoice.');
+      return;
+    }
+    if (isGstInvoice && !placeOfSupplyStateCode) {
+      toast.error('Please select the Place of Supply state before saving this GST invoice.');
+      return;
+    }
     if (invoice && !changeReason.trim()) {
       toast.error('Please provide a reason for changing this sale.');
       return;
     }
+
+    const gstDetails: GstDetailsInput | undefined = isGstInvoice
+      ? {
+          document_type: 'gst_tax_invoice',
+          tax_calculation_version: GST_CALCULATION_VERSION,
+          place_of_supply_state_code: placeOfSupplyStateCode,
+          place_of_supply_state_name: getStateName(placeOfSupplyStateCode),
+          // Preserve captured seller snapshot on offline creation (per confirmed decision #11)
+          seller_snapshot: itemLookupTenantId ? effectiveSellerSnapshot : undefined,
+          buyer_snapshot: {
+            name: state.party.billing_name || state.party.name,
+            gstin: state.party.gstin ?? null,
+            registration_type: state.party.gstin ? 'registered' : 'unregistered',
+            address: state.party.address ?? null,
+            state_code: state.party.state_code ?? getStateCodeFromGstin(state.party.gstin) ?? null,
+            state_name: state.party.state_name ?? getStateName(state.party.state_code ?? getStateCodeFromGstin(state.party.gstin)) ?? null,
+          },
+        }
+      : {
+          document_type: documentType === 'legacy' ? 'legacy' : 'non_gst',
+        };
 
     setIsSubmitting(true);
     try {
@@ -256,9 +418,11 @@ export function InvoiceForm({
         balance_due: balanceDue,
         notes: state.notes,
         reason: changeReason,
+        gst_details: gstDetails,
         items: itemsWithAmounts.map(i => ({
           item_id: i.item_id,
           item_name: i.item_name,
+          ...(i.hsn_code ? { hsn_code: i.hsn_code } : {}),
           quantity: i.quantity,
           unit: i.unit,
           rate: i.rate,
@@ -282,12 +446,26 @@ export function InvoiceForm({
           notes: state.notes.trim() || null,
           items: payload.items,
           estimated_total: grandTotal,
+          document_type: documentType,
+          gst_details: gstDetails ?? null,
+          tax_summary: {
+            subtotal,
+            discount_amount: totalDiscount,
+            taxable_amount: taxableAmount,
+            cgst_amount: cgstTotal,
+            sgst_amount: sgstTotal,
+            igst_amount: igstTotal,
+            tax_amount: totalTax,
+            total_amount: grandTotal,
+            supply_type: gstTotals.supply_type,
+          },
         });
         createOperationRef.current = null;
         toast.success('Sale recorded locally and queued for sync');
 
         if (saveAndNew) {
           dispatch({ type: 'RESET' });
+          setPlaceOfSupplyStateCode('');
         } else if (onSuccess) {
           onSuccess(localInvoiceId);
         } else {
@@ -422,9 +600,124 @@ export function InvoiceForm({
               <Label>Party</Label>
               <PartySearch 
                 value={state.party} 
-                onSelect={(party) => dispatch({ type: 'SET_PARTY', payload: party })}
+                onSelect={handlePartySelect}
                 tenantId={!invoice ? itemLookupTenantId : undefined}
               />
+            </div>
+
+            <Separator />
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <Label>Invoice Type</Label>
+                  <p className="text-xs text-muted-foreground">
+                    {isGstInvoice
+                      ? 'Tax-exclusive GST breakup (line discount applied before GST).'
+                      : hasRegisteredSeller
+                        ? 'Non-GST invoice without CGST/SGST/IGST split.'
+                        : 'Configure your seller GST profile to enable GST Tax Invoices.'}
+                  </p>
+                </div>
+                {!invoice ? (
+                  <div className="flex items-center gap-2">
+                    <ToggleGroup
+                      value={[documentType === 'gst_tax_invoice' ? 'gst_tax_invoice' : 'non_gst']}
+                      onValueChange={(val) => {
+                        if (val.length > 0) {
+                          const next = val[0] as GstDocumentType;
+                          if (next === 'gst_tax_invoice' && !canIssueGstInvoice) {
+                            toast.error('Set up your seller GST profile first in GST Settings.');
+                            return;
+                          }
+                          setDocumentType(next);
+                        }
+                      }}
+                    >
+                      <ToggleGroupItem value="gst_tax_invoice" className="px-3 text-xs">
+                        GST Tax Invoice
+                      </ToggleGroupItem>
+                      <ToggleGroupItem value="non_gst" className="px-3 text-xs">
+                        Non-GST
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                    {!hasRegisteredSeller ? (
+                      <Link
+                        href="/settings/gst"
+                        className="text-xs font-medium text-primary underline whitespace-nowrap"
+                      >
+                        Set up GST
+                      </Link>
+                    ) : null}
+                  </div>
+                ) : (
+                  <Badge variant="outline">
+                    {invoice.document_type === 'gst_tax_invoice'
+                      ? 'GST Tax Invoice'
+                      : invoice.document_type === 'non_gst'
+                        ? 'Non-GST Invoice'
+                        : 'Legacy / Non-GST'}
+                  </Badge>
+                )}
+              </div>
+
+              {isGstInvoice ? (
+                <div className="grid grid-cols-1 gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="place-of-supply">Place of Supply (State) *</Label>
+                    <Select
+                      items={INDIAN_STATES.map((st) => ({
+                        value: st.code,
+                        label: `${st.code} — ${st.name}`,
+                      }))}
+                      value={placeOfSupplyStateCode}
+                      onValueChange={(val) => setPlaceOfSupplyStateCode(val ?? '')}
+                    >
+                      <SelectTrigger id="place-of-supply" className="w-full bg-background">
+                        <SelectValue placeholder="Select state..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {INDIAN_STATES.map((st) => (
+                          <SelectItem key={st.code} value={st.code}>
+                            {st.code} — {st.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {!placeOfSupplyStateCode ? (
+                      <p className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                        Select a state explicitly before saving (customer has no saved state).
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-col justify-center gap-1 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-muted-foreground">Supply Type:</span>
+                      {gstTotals.supply_type === 'intrastate' ? (
+                        <Badge variant="secondary">Intrastate · CGST + SGST</Badge>
+                      ) : gstTotals.supply_type === 'interstate' ? (
+                        <Badge variant="secondary">Interstate · IGST</Badge>
+                      ) : (
+                        <span className="text-muted-foreground">Select place of supply</span>
+                      )}
+                    </div>
+                    {effectiveSellerSnapshot ? (
+                      <p className="text-muted-foreground">
+                        Seller: <span className="font-mono">{effectiveSellerSnapshot.gstin}</span> ({effectiveSellerSnapshot.state_name})
+                      </p>
+                    ) : null}
+                    {state.party?.gstin ? (
+                      <p className="text-muted-foreground">
+                        Buyer GSTIN: <span className="font-mono">{state.party.gstin}</span>
+                      </p>
+                    ) : state.party ? (
+                      <p className="text-muted-foreground">Buyer: Unregistered</p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
             </div>
           </CardContent>
         </Card>
@@ -448,6 +741,8 @@ export function InvoiceForm({
                   <LineItemRow
                     key={item.tempId}
                     item={item}
+                    showGst={isGstInvoice}
+                    supplyType={gstTotals.supply_type}
                     onUpdate={(tempId, updates) => dispatch({ type: 'UPDATE_ITEM', payload: { tempId, updates } })}
                     onRemove={(tempId) => dispatch({ type: 'REMOVE_ITEM', payload: tempId })}
                   />
@@ -467,17 +762,50 @@ export function InvoiceForm({
                     <span className="font-medium text-destructive">-{formatCurrency(totalDiscount)}</span>
                   </div>
                 )}
-                {totalTax > 0 && (
+                {isGstInvoice ? (
+                  <>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Taxable Value</span>
+                      <span className="font-medium">{formatCurrency(taxableAmount)}</span>
+                    </div>
+                    {gstTotals.supply_type === 'intrastate' ? (
+                      <>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">CGST</span>
+                          <span className="font-medium">{formatCurrency(cgstTotal)}</span>
+                        </div>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">SGST</span>
+                          <span className="font-medium">{formatCurrency(sgstTotal)}</span>
+                        </div>
+                      </>
+                    ) : gstTotals.supply_type === 'interstate' ? (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">IGST</span>
+                        <span className="font-medium">{formatCurrency(igstTotal)}</span>
+                      </div>
+                    ) : null}
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Total GST</span>
+                      <span className="font-medium">{formatCurrency(totalTax)}</span>
+                    </div>
+                  </>
+                ) : totalTax > 0 ? (
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Tax</span>
                     <span className="font-medium">{formatCurrency(totalTax)}</span>
                   </div>
-                )}
+                ) : null}
                 <Separator />
                 <div className="flex justify-between text-lg font-bold">
                   <span>Total Amount</span>
                   <span>{formatCurrency(grandTotal)}</span>
                 </div>
+                {!invoice && itemLookupTenantId && isGstInvoice ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    Provisional offline estimate. Server validates and recalculates final GST totals on upload.
+                  </p>
+                ) : null}
                 
                 {state.payment_type === 'credit' && (
                   <div className="pt-4 space-y-3">
@@ -546,7 +874,11 @@ export function InvoiceForm({
         )}
         <Button 
           onClick={() => handleSave(false)}
-          disabled={isSubmitting || (Boolean(invoice) && !changeReason.trim())}
+          disabled={
+            isSubmitting ||
+            (Boolean(invoice) && !changeReason.trim()) ||
+            (isGstInvoice && (!hasRegisteredSeller || !placeOfSupplyStateCode))
+          }
         >
           <Save className="w-4 h-4 mr-2" />
           Save

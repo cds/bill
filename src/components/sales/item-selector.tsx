@@ -16,6 +16,7 @@ type Item = {
   unit: string;
   sale_price: number;
   current_stock: number;
+  hsn_code?: string | null;
 };
 
 type ItemSelectorProps = {
@@ -32,6 +33,7 @@ type PowerSyncItem = {
   unit: string | null;
   sale_price: number | null;
   current_stock: number | null;
+  hsn_code?: string | null;
 };
 
 export function ItemSelector(props: ItemSelectorProps) {
@@ -44,7 +46,7 @@ export function ItemSelector(props: ItemSelectorProps) {
 
 function PowerSyncItemSelector({ tenantId, ...props }: ItemSelectorProps & { tenantId: string }) {
   const result = useQuery<PowerSyncItem>(
-    `SELECT id, name, unit, sale_price, current_stock
+    `SELECT id, name, unit, sale_price, current_stock, hsn_code
      FROM items
      WHERE tenant_id = ? AND deleted_at IS NULL
      ORDER BY name`,

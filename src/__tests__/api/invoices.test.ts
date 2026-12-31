@@ -269,4 +269,42 @@ describe('POST /api/invoices', () => {
 
     expect(response.status).toBe(500)
   })
+
+  it('rejects a GST invoice when place of supply is missing', async () => {
+    const { POST } = await import('@/app/api/invoices/route')
+    const response = await POST(makePostRequest({
+      ...validBody,
+      gst_details: { document_type: 'gst_tax_invoice' },
+    }))
+
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toMatch(/place of supply/i)
+    expect(mockRpc).not.toHaveBeenCalled()
+  })
+
+  it('forwards validated GST details to the create_invoice RPC', async () => {
+    const { POST } = await import('@/app/api/invoices/route')
+    const response = await POST(makePostRequest({
+      ...validBody,
+      gst_details: {
+        document_type: 'gst_tax_invoice',
+        place_of_supply_state_code: '27',
+        buyer_snapshot: {
+          name: 'Acme Corp',
+          registration_type: 'registered',
+          gstin: '27AAPFU0939F1ZV',
+        },
+      },
+    }))
+
+    expect(response.status).toBe(201)
+    expect(mockRpc).toHaveBeenCalledWith('create_invoice', expect.objectContaining({
+      p_gst_details: expect.objectContaining({
+        document_type: 'gst_tax_invoice',
+        place_of_supply_state_code: '27',
+        place_of_supply_state_name: 'Maharashtra',
+        tax_calculation_version: 'gst_v1',
+      }),
+    }))
+  })
 })

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { validatePartyGstInput } from '@/lib/gst';
 
 export async function GET(
   request: Request,
@@ -41,7 +42,20 @@ export async function PATCH(
   const supabase = await createClient();
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
-  const editableFields = ['name', 'phone', 'address', 'type'];
+  const editableFields = [
+    'name',
+    'phone',
+    'address',
+    'type',
+    'gstin',
+    'gst_registration_type',
+    'address_line1',
+    'address_line2',
+    'city',
+    'state_code',
+    'pincode',
+    'country',
+  ];
 
   if (!body || !reason ||
     !editableFields.some((field) => Object.hasOwn(body, field)) ||
@@ -52,12 +66,18 @@ export async function PATCH(
     return NextResponse.json({ error: 'Invalid party details or missing edit reason' }, { status: 400 });
   }
 
+  const gstCheck = validatePartyGstInput(body);
+  if (!gstCheck.valid) {
+    return NextResponse.json({ error: gstCheck.error }, { status: 400 });
+  }
+
   const updateData: Record<string, string | null> = { change_reason: reason };
-  for (const field of editableFields) {
+  for (const field of ['name', 'phone', 'address', 'type']) {
     if (body[field] !== undefined) {
       updateData[field] = typeof body[field] === 'string' ? body[field].trim() : null;
     }
   }
+  Object.assign(updateData, gstCheck.fields);
 
   const { data, error } = await supabase
     .from('parties')
@@ -69,7 +89,7 @@ export async function PATCH(
     .maybeSingle();
 
   if (error) {
-    const status = error.code === '42501' ? 403 : 500;
+    const status = error.code === '42501' ? 403 : (error.code === '22023' || error.code === '23514' ? 400 : 500);
     return NextResponse.json({ error: error.message }, { status });
   }
   if (!data) {

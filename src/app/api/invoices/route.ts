@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { validateGstDetailsPayload } from '@/lib/gst';
 
 type InvoiceCreateBody = {
   invoice_date?: string;
@@ -10,6 +11,7 @@ type InvoiceCreateBody = {
   amount_paid?: number;
   notes?: string | null;
   items?: unknown[];
+  gst_details?: unknown;
 };
 
 function getErrorDetails(error: unknown) {
@@ -77,12 +79,30 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { invoice_date, party_id, party_name, payment_type, payment_method, amount_paid, notes, items } = body;
+  const {
+    invoice_date,
+    party_id,
+    party_name,
+    payment_type,
+    payment_method,
+    amount_paid,
+    notes,
+    items,
+    gst_details,
+  } = body;
   if (typeof party_name !== 'string' || !party_name.trim()) {
     return NextResponse.json({ error: 'Party name is required' }, { status: 400 });
   }
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ error: 'At least one item is required' }, { status: 400 });
+  }
+
+  let validatedGstDetails: ReturnType<typeof validateGstDetailsPayload> | null = null;
+  if (gst_details !== undefined && gst_details !== null) {
+    validatedGstDetails = validateGstDetailsPayload(gst_details);
+    if (!validatedGstDetails.valid) {
+      return NextResponse.json({ error: validatedGstDetails.error }, { status: 400 });
+    }
   }
 
   const operationId = request.headers.get('Idempotency-Key');
@@ -92,7 +112,7 @@ export async function POST(request: Request) {
 
   const supabase = await createClient();
   try {
-    const { data, error } = await supabase.rpc('create_invoice', {
+    const rpcArgs: Record<string, unknown> = {
       p_tenant_id: tenantId,
       p_operation_id: operationId,
       p_invoice_date: invoice_date || null,
@@ -103,7 +123,12 @@ export async function POST(request: Request) {
       p_amount_paid: amount_paid ?? 0,
       p_notes: notes || null,
       p_items: items,
-    });
+    };
+    if (validatedGstDetails?.valid) {
+      rpcArgs.p_gst_details = validatedGstDetails.value;
+    }
+
+    const { data, error } = await supabase.rpc('create_invoice', rpcArgs);
 
     if (error) {
       const { message, status } = getErrorDetails(error);

@@ -15,6 +15,10 @@ type OfflineParty = {
   billing_name: string | null;
   phone: string | null;
   address: string | null;
+  gstin: string | null;
+  gst_registration_type: string | null;
+  state_code: string | null;
+  state_name: string | null;
   type: string;
   balance: number | null;
   sync_status: 'pending' | 'synced' | 'rejected';
@@ -32,7 +36,9 @@ export function OfflineParties({
   const [formOpen, setFormOpen] = useState(false);
 
   const parties = useQuery<OfflineParty>(
-    `SELECT p.id, p.name, p.billing_name, p.phone, p.address, p.type, p.balance,
+    `SELECT p.id, p.name, p.billing_name, p.phone, p.address,
+            p.gstin, p.gst_registration_type, p.state_code, p.state_name,
+            p.type, p.balance,
             COALESCE(s.status, 'synced') AS sync_status,
             CASE WHEN p.created_from_offline = 1 THEN 1 ELSE 0 END AS created_from_offline
      FROM parties p
@@ -122,7 +128,13 @@ export function OfflineParties({
                     </div>
                     <p className="text-sm capitalize text-muted-foreground">
                       {party.type}{party.phone ? ` · ${party.phone}` : ''}
+                      {party.state_name ? ` · ${party.state_name}${party.state_code ? ` (${party.state_code})` : ''}` : ''}
                     </p>
+                    {party.gstin ? (
+                      <p className="font-mono text-xs text-muted-foreground">
+                        GSTIN: {party.gstin}
+                      </p>
+                    ) : null}
                     {party.address ? (
                       <p className="whitespace-pre-wrap text-xs text-muted-foreground">
                         {party.address}

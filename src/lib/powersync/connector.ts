@@ -204,6 +204,27 @@ export class SupabasePowerSyncConnector implements PowerSyncBackendConnector {
       return;
     }
 
+    let gstDetails: Record<string, unknown> | null = null;
+    if (data?.gst_details) {
+      try {
+        const parsedGst: unknown = typeof data.gst_details === 'string'
+          ? JSON.parse(data.gst_details)
+          : data.gst_details;
+        if (parsedGst && typeof parsedGst === 'object' && !Array.isArray(parsedGst)) {
+          gstDetails = parsedGst as Record<string, unknown>;
+        }
+      } catch {
+        await setInvoiceSyncStatus(
+          database,
+          change.id,
+          tenantId,
+          'rejected',
+          'The saved GST snapshot could not be read. Create a corrected new invoice.',
+        );
+        return;
+      }
+    }
+
     const response = await fetch('/api/offline/invoices', {
       method: 'POST',
       credentials: 'same-origin',
@@ -222,6 +243,7 @@ export class SupabasePowerSyncConnector implements PowerSyncBackendConnector {
         amount_paid: Number(data?.amount_paid),
         notes: data?.notes ?? null,
         items,
+        ...(gstDetails ? { gst_details: gstDetails } : {}),
       }),
     });
 
@@ -307,6 +329,17 @@ export class SupabasePowerSyncConnector implements PowerSyncBackendConnector {
           phone: partyData?.phone ?? null,
           address: partyData?.address ?? null,
           type: partyData?.type || 'customer',
+          ...(partyData?.gstin !== undefined ? { gstin: partyData.gstin ?? null } : {}),
+          ...(partyData?.gst_registration_type !== undefined
+            ? { gst_registration_type: partyData.gst_registration_type ?? 'unregistered' }
+            : {}),
+          ...(partyData?.address_line1 !== undefined ? { address_line1: partyData.address_line1 ?? null } : {}),
+          ...(partyData?.address_line2 !== undefined ? { address_line2: partyData.address_line2 ?? null } : {}),
+          ...(partyData?.city !== undefined ? { city: partyData.city ?? null } : {}),
+          ...(partyData?.state_code !== undefined ? { state_code: partyData.state_code ?? null } : {}),
+          ...(partyData?.state_name !== undefined ? { state_name: partyData.state_name ?? null } : {}),
+          ...(partyData?.pincode !== undefined ? { pincode: partyData.pincode ?? null } : {}),
+          ...(partyData?.country !== undefined ? { country: partyData.country ?? 'India' } : {}),
         }),
       });
     } catch (cause: unknown) {

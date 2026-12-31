@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { validateGstDetailsPayload } from '@/lib/gst';
 
 type InvoiceLineItemInput = {
   item_id: string | null;
   item_name: string;
+  hsn_code?: string | null;
   quantity: number;
   unit: string;
   rate: number;
@@ -76,6 +78,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     notes?: unknown;
     items?: unknown;
     reason?: unknown;
+    gst_details?: unknown;
   } | null;
 
   if (!body || typeof body.invoice_date !== 'string' ||
@@ -103,8 +106,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'One or more sale items are invalid' }, { status: 400 });
   }
 
+  let validatedGstDetails: ReturnType<typeof validateGstDetailsPayload> | null = null;
+  if (body.gst_details !== undefined && body.gst_details !== null) {
+    validatedGstDetails = validateGstDetailsPayload(body.gst_details);
+    if (!validatedGstDetails.valid) {
+      return NextResponse.json({ error: validatedGstDetails.error }, { status: 400 });
+    }
+  }
+
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('edit_invoice', {
+  const rpcArgs: Record<string, unknown> = {
     p_invoice_id: id,
     p_invoice_date: body.invoice_date,
     p_party_id: body.party_id,
@@ -115,7 +126,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     p_notes: typeof body.notes === 'string' ? body.notes : null,
     p_items: items,
     p_reason: body.reason.trim(),
-  });
+  };
+  if (validatedGstDetails?.valid) {
+    rpcArgs.p_gst_details = validatedGstDetails.value;
+  }
+
+  const { data, error } = await supabase.rpc('edit_invoice', rpcArgs);
 
   if (error) {
     console.error('Sale edit failed:', error);

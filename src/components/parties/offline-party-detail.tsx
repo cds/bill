@@ -12,6 +12,10 @@ type PartyRecord = {
   billing_name: string | null;
   phone: string | null;
   address: string | null;
+  gstin: string | null;
+  gst_registration_type: string | null;
+  state_code: string | null;
+  state_name: string | null;
   type: string;
   balance: number | null;
 };
@@ -165,6 +169,21 @@ export function OfflinePartyDetail({
             ) : (
               <p className="text-xs text-muted-foreground">No phone recorded</p>
             )}
+            {party.gstin ? (
+              <p className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">GSTIN:</span>{' '}
+                <span className="font-mono">{party.gstin}</span>
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                GST Status: Unregistered
+              </p>
+            )}
+            {party.state_name ? (
+              <p className="text-xs text-muted-foreground">
+                State: {party.state_name}{party.state_code ? ` (${party.state_code})` : ''}
+              </p>
+            ) : null}
             {party.address ? (
               <div className="flex items-start gap-2 text-muted-foreground">
                 <MapPin className="h-4 w-4 shrink-0 mt-0.5" />

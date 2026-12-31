@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { validatePartyGstInput } from '@/lib/gst';
 
 export async function GET(request: Request) {
   const tenantId = request.headers.get('x-tenant-id');
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
   }
 
   const supabase = await createClient();
-  const body = await request.json();
+  const body = await request.json() as Record<string, unknown>;
   const { name, phone, address, type } = body;
 
   if (typeof name !== 'string' || !name.trim()) {
@@ -47,20 +48,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Type must be customer or supplier' }, { status: 400 });
   }
 
+  const gstCheck = validatePartyGstInput(body);
+  if (!gstCheck.valid) {
+    return NextResponse.json({ error: gstCheck.error }, { status: 400 });
+  }
+
   const { data, error } = await supabase
     .from('parties')
     .insert([{
       name: name.trim(),
-      phone: phone || null,
-      address: address || null,
-      type: type || 'customer',
+      phone: typeof phone === 'string' ? (phone || null) : null,
+      address: typeof address === 'string' ? (address || null) : null,
+      type: (type as 'customer' | 'supplier' | undefined) || 'customer',
       tenant_id: tenantId,
+      ...gstCheck.fields,
     }])
     .select()
     .single();
 
   if (error) {
-    const status = error.code === '42501' ? 403 : 500;
+    const status = error.code === '42501' ? 403 : (error.code === '22023' || error.code === '23514' ? 400 : 500);
     return NextResponse.json({ error: error.message }, { status });
   }
 

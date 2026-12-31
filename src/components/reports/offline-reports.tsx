@@ -91,9 +91,15 @@ export function OfflineReports({
     total_amount: number;
     amount_paid: number;
     balance_due: number;
+    document_type?: string | null;
+    taxable_amount?: number | null;
+    cgst_amount?: number | null;
+    sgst_amount?: number | null;
+    igst_amount?: number | null;
   }>(
     `SELECT id, invoice_number, invoice_date, party_name, payment_type, payment_method,
-            total_amount, amount_paid, balance_due
+            total_amount, amount_paid, balance_due,
+            document_type, taxable_amount, cgst_amount, sgst_amount, igst_amount
      FROM invoices
      WHERE tenant_id = ? AND deleted_at IS NULL
        AND invoice_date >= ? AND invoice_date <= ?
@@ -277,6 +283,11 @@ export function OfflineReports({
     const totalDue = invoices.reduce((s, inv) => s + (inv.balance_due || 0), 0);
     const cashSales = invoices.filter((i) => i.payment_type === 'cash').reduce((s, i) => s + (i.total_amount || 0), 0);
     const creditSales = invoices.filter((i) => i.payment_type === 'credit').reduce((s, i) => s + (i.total_amount || 0), 0);
+    const gstInvoices = invoices.filter((i) => i.document_type === 'gst_tax_invoice');
+    const totalTaxable = gstInvoices.reduce((s, i) => s + (i.taxable_amount ?? 0), 0);
+    const totalCgst = gstInvoices.reduce((s, i) => s + (i.cgst_amount ?? 0), 0);
+    const totalSgst = gstInvoices.reduce((s, i) => s + (i.sgst_amount ?? 0), 0);
+    const totalIgst = gstInvoices.reduce((s, i) => s + (i.igst_amount ?? 0), 0);
 
     return (
       <div className="space-y-6">
@@ -332,6 +343,37 @@ export function OfflineReports({
           </Card>
         </div>
 
+        {/* GST Summary Cards (only shown when GST invoices exist) */}
+        {gstInvoices.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Card className="p-3">
+              <CardContent className="p-0">
+                <span className="text-xs text-muted-foreground">GST Taxable Value</span>
+                <p className="mt-1 text-base font-bold sm:text-lg">{formatCurrency(totalTaxable)}</p>
+                <p className="text-[11px] text-muted-foreground">{gstInvoices.length} GST invoice{gstInvoices.length === 1 ? '' : 's'}</p>
+              </CardContent>
+            </Card>
+            <Card className="p-3">
+              <CardContent className="p-0">
+                <span className="text-xs text-muted-foreground">Total CGST</span>
+                <p className="mt-1 text-base font-bold sm:text-lg">{formatCurrency(totalCgst)}</p>
+              </CardContent>
+            </Card>
+            <Card className="p-3">
+              <CardContent className="p-0">
+                <span className="text-xs text-muted-foreground">Total SGST</span>
+                <p className="mt-1 text-base font-bold sm:text-lg">{formatCurrency(totalSgst)}</p>
+              </CardContent>
+            </Card>
+            <Card className="p-3">
+              <CardContent className="p-0">
+                <span className="text-xs text-muted-foreground">Total IGST</span>
+                <p className="mt-1 text-base font-bold sm:text-lg">{formatCurrency(totalIgst)}</p>
+              </CardContent>
+            </Card>
+          </div>
+        ) : null}
+
         {/* Invoices List */}
         <div className="overflow-hidden rounded-lg border">
           <Table>
@@ -355,7 +397,18 @@ export function OfflineReports({
               ) : (
                 invoices.map((inv) => (
                   <TableRow key={inv.id}>
-                    <TableCell className="font-semibold">#{inv.invoice_number}</TableCell>
+                    <TableCell className="font-semibold">
+                      #{inv.invoice_number}
+                      {inv.document_type === 'gst_tax_invoice' ? (
+                        <span className="ml-1.5 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-medium text-emerald-800">
+                          GST
+                        </span>
+                      ) : inv.document_type === 'legacy' ? (
+                        <span className="ml-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          Legacy
+                        </span>
+                      ) : null}
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{formatDate(inv.invoice_date)}</TableCell>
                     <TableCell className="font-medium text-sm">{inv.party_name}</TableCell>
                     <TableCell className="capitalize text-xs text-muted-foreground">{inv.payment_type}</TableCell>

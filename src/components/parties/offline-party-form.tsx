@@ -11,6 +11,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowLeft, UserPlus, CloudUpload } from 'lucide-react';
 import { useOfflineScreenMode } from '@/components/powersync/dashboard-screen-preloader';
+import {
+  INDIAN_STATES,
+  formatStructuredAddress,
+  getStateCodeFromGstin,
+  getStateName,
+  normalizeGstin,
+  validateGstin,
+  type GstRegistrationType,
+} from '@/lib/gst';
 
 export function OfflinePartyForm({
   tenantId,
@@ -30,12 +39,44 @@ export function OfflinePartyForm({
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [type, setType] = useState<'customer' | 'supplier'>('customer');
+  const [gstRegistrationType, setGstRegistrationType] = useState<GstRegistrationType>('unregistered');
+  const [gstin, setGstin] = useState('');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [city, setCity] = useState('');
+  const [stateCode, setStateCode] = useState('');
+  const [pincode, setPincode] = useState('');
+
+  const normalizedGstin = normalizeGstin(gstin);
+  const gstinCheck = normalizedGstin
+    ? validateGstin(normalizedGstin, { stateCode: stateCode || null })
+    : null;
+
+  const handleGstinChange = (raw: string) => {
+    const upper = raw.toUpperCase();
+    setGstin(upper);
+    if (upper.trim()) setGstRegistrationType('registered');
+    if (!stateCode && upper.length >= 2) {
+      const derived = getStateCodeFromGstin(upper);
+      if (derived) setStateCode(derived);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       setErrorMessage('Name is required');
       return;
+    }
+    if (gstRegistrationType === 'registered' && !normalizedGstin) {
+      setErrorMessage('GSTIN is required for a registered party.');
+      return;
+    }
+    if (normalizedGstin) {
+      const check = validateGstin(normalizedGstin, { stateCode: stateCode || null });
+      if (!check.valid) {
+        setErrorMessage(check.error);
+        return;
+      }
     }
     if (!database) {
       setErrorMessage('Offline database is not ready. Reopen when database loads.');
@@ -45,11 +86,29 @@ export function OfflinePartyForm({
     setLoading(true);
     setErrorMessage(null);
     try {
+      const resolvedState = stateCode || (normalizedGstin ? normalizedGstin.slice(0, 2) : '');
+      const formattedAddress = formatStructuredAddress({
+        address_line1: addressLine1,
+        city,
+        state_name: resolvedState ? getStateName(resolvedState) : null,
+        state_code: resolvedState || null,
+        pincode,
+        fallback: address,
+      });
+
       const partyId = await savePartyLocally(database, tenantId, {
         name,
         billing_name: billingName || null,
         phone: phone || null,
-        address: address || null,
+        address: formattedAddress ?? (address || null),
+        gst_registration_type: normalizedGstin ? 'registered' : gstRegistrationType,
+        gstin: normalizedGstin,
+        address_line1: addressLine1.trim() || null,
+        city: city.trim() || null,
+        state_code: resolvedState || null,
+        state_name: resolvedState ? getStateName(resolvedState) : null,
+        pincode: pincode.trim() || null,
+        country: 'India',
         type,
       });
 
@@ -142,14 +201,119 @@ export function OfflinePartyForm({
               </div>
             </div>
 
+            <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                GST &amp; State Details
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="offline-party-gst-type">GST Status</Label>
+                  <Select
+                    items={[
+                      { value: 'unregistered', label: 'Unregistered' },
+                      { value: 'registered', label: 'Registered' },
+                    ]}
+                    value={gstRegistrationType}
+                    onValueChange={(val) => {
+                      if (val === 'registered' || val === 'unregistered') {
+                        setGstRegistrationType(val);
+                        if (val === 'unregistered') setGstin('');
+                      }
+                    }}
+                  >
+                    <SelectTrigger id="offline-party-gst-type" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unregistered">Unregistered</SelectItem>
+                      <SelectItem value="registered">Registered</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="offline-party-state">State</Label>
+                  <Select
+                    items={INDIAN_STATES.map((state) => ({
+                      value: state.code,
+                      label: `${state.code} — ${state.name}`,
+                    }))}
+                    value={stateCode}
+                    onValueChange={(val) => setStateCode(val ?? '')}
+                  >
+                    <SelectTrigger id="offline-party-state" className="w-full">
+                      <SelectValue placeholder="Select state" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {INDIAN_STATES.map((state) => (
+                        <SelectItem key={state.code} value={state.code}>
+                          {state.code} — {state.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {gstRegistrationType === 'registered' ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="offline-party-gstin">GSTIN *</Label>
+                  <Input
+                    id="offline-party-gstin"
+                    value={gstin}
+                    onChange={(e) => handleGstinChange(e.target.value)}
+                    placeholder="27AABCU9603R1ZM"
+                    maxLength={15}
+                    className="font-mono uppercase"
+                  />
+                  {gstinCheck ? (
+                    <p className={`text-xs ${gstinCheck.valid ? 'text-emerald-600' : 'text-destructive'}`}>
+                      {gstinCheck.valid ? 'Valid GSTIN format & checksum.' : gstinCheck.error}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="offline-party-address-line1">Street / Locality</Label>
+                <Input
+                  id="offline-party-address-line1"
+                  value={addressLine1}
+                  onChange={(e) => setAddressLine1(e.target.value)}
+                  placeholder="Shop number, street, area"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="offline-party-city">City</Label>
+                  <Input
+                    id="offline-party-city"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="City"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="offline-party-pincode">PIN Code</Label>
+                  <Input
+                    id="offline-party-pincode"
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value)}
+                    placeholder="PIN"
+                    maxLength={10}
+                  />
+                </div>
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <Label htmlFor="party-address">Billing Address</Label>
+              <Label htmlFor="party-address">Billing Address Notes (Optional)</Label>
               <Textarea
                 id="party-address"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="Shop number, street, city..."
-                rows={3}
+                placeholder="Additional address notes..."
+                rows={2}
               />
             </div>
 

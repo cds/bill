@@ -100,6 +100,9 @@ describe('PowerSync offline invoices', () => {
       invoice.notes,
       JSON.stringify(invoice.items),
       invoice.estimated_total,
+      'legacy',
+      null,
+      null,
       expect.any(String),
     ]);
     expect(execute.mock.calls[1][0]).toContain('INSERT INTO offline_invoice_receipts');

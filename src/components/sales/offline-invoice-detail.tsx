@@ -3,14 +3,20 @@
 import { useQuery } from '@powersync/react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { SyncBadge } from '@/components/powersync/sync-badge';
-import type { NewOfflineInvoiceItem } from '@/lib/powersync/invoice-writes';
+import type { NewOfflineInvoiceItem, OfflineInvoiceTaxSummary } from '@/lib/powersync/invoice-writes';
 import { OFFLINE_INVOICE_SOURCE_CTE } from '@/lib/powersync/invoice-writes';
+import {
+  calculateGstInvoice,
+  summarizeByHsn,
+  type GstDetailsInput,
+} from '@/lib/gst';
 
 type SyncedInvoice = {
   id: string;
@@ -26,6 +32,28 @@ type SyncedInvoice = {
   amount_paid: number;
   balance_due: number;
   notes: string | null;
+  document_type?: string | null;
+  tax_calculation_version?: string | null;
+  seller_legal_name?: string | null;
+  seller_trade_name?: string | null;
+  seller_gstin?: string | null;
+  seller_address?: string | null;
+  seller_state_code?: string | null;
+  seller_state_name?: string | null;
+  seller_profile_version?: number | null;
+  buyer_name?: string | null;
+  buyer_gstin?: string | null;
+  buyer_registration_type?: string | null;
+  buyer_address?: string | null;
+  buyer_state_code?: string | null;
+  buyer_state_name?: string | null;
+  place_of_supply_state_code?: string | null;
+  place_of_supply_state_name?: string | null;
+  supply_type?: 'intrastate' | 'interstate' | null;
+  taxable_amount?: number | null;
+  cgst_amount?: number | null;
+  sgst_amount?: number | null;
+  igst_amount?: number | null;
   created_at: string;
   deleted_at: string | null;
   deleted_reason: string | null;
@@ -37,11 +65,21 @@ type SyncedInvoice = {
 type SyncedInvoiceItem = {
   id: string;
   item_name: string;
+  hsn_code?: string | null;
   quantity: number;
   unit: string;
   rate: number;
   tax_percent: number;
+  tax_amount?: number | null;
   discount_percent: number;
+  discount_amount?: number | null;
+  taxable_value?: number | null;
+  cgst_rate?: number | null;
+  cgst_amount?: number | null;
+  sgst_rate?: number | null;
+  sgst_amount?: number | null;
+  igst_rate?: number | null;
+  igst_amount?: number | null;
   amount: number;
   deleted_at: string | null;
 };
@@ -57,12 +95,25 @@ type LocalOfflineInvoice = {
   notes: string | null;
   items: string;
   estimated_total: number;
+  document_type?: string | null;
+  gst_details?: string | GstDetailsInput | null;
+  tax_summary?: string | OfflineInvoiceTaxSummary | null;
   created_at: string;
   sync_status: string;
   sync_error: string | null;
   server_invoice_number: number | null;
   server_invoice_id: string | null;
 };
+
+function parseJsonObject<T>(raw: string | T | null | undefined): T | null {
+  if (!raw) return null;
+  if (typeof raw !== 'string') return raw;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
 
 function getOfflineInvoiceMismatches(
   localInvoice: LocalOfflineInvoice,
@@ -83,6 +134,18 @@ function getOfflineInvoiceMismatches(
   if (payload.invoice_date !== syncedInvoice.invoice_date) mismatches.push('Invoice date differs');
   if (Math.abs(localInvoice.estimated_total - syncedInvoice.total_amount) > 0.01) {
     mismatches.push('Invoice total differs');
+  }
+  const payloadGst = parseJsonObject<GstDetailsInput>(payload.gst_details as string | GstDetailsInput | null | undefined);
+  if (payloadGst?.document_type && syncedInvoice.document_type && payloadGst.document_type !== syncedInvoice.document_type) {
+    mismatches.push('Document type differs');
+  }
+  if (
+    payloadGst?.document_type === 'gst_tax_invoice' &&
+    payloadGst.place_of_supply_state_code &&
+    syncedInvoice.place_of_supply_state_code &&
+    payloadGst.place_of_supply_state_code !== syncedInvoice.place_of_supply_state_code
+  ) {
+    mismatches.push('Place of supply differs');
   }
 
   const expectedItems = payload.items;
@@ -106,7 +169,8 @@ function getOfflineInvoiceMismatches(
         Number(line.quantity) !== actual.quantity ||
         Number(line.rate) !== actual.rate ||
         Number(line.tax_percent ?? 0) !== actual.tax_percent ||
-        Number(line.discount_percent ?? 0) !== actual.discount_percent
+        Number(line.discount_percent ?? 0) !== actual.discount_percent ||
+        ((line.hsn_code ?? null) !== (actual.hsn_code ?? null) && Boolean(line.hsn_code || actual.hsn_code))
       ) {
         mismatches.push(`Invoice line ${index + 1} differs`);
       }
@@ -243,6 +307,24 @@ export function OfflineInvoiceDetail({
     } catch {
       parsedItems = [];
     }
+    const localGst = parseJsonObject<GstDetailsInput>(localInvoice.gst_details);
+    const localIsGst = (localInvoice.document_type ?? localGst?.document_type) === 'gst_tax_invoice' && Boolean(localGst);
+    const localCalc = localIsGst
+      ? calculateGstInvoice(
+          parsedItems.map((item) => ({
+            quantity: item.quantity,
+            rate: item.rate,
+            discount_percent: item.discount_percent ?? 0,
+            tax_percent: item.tax_percent ?? 0,
+            hsn_code: item.hsn_code ?? null,
+          })),
+          {
+            document_type: 'gst_tax_invoice',
+            seller_state_code: localGst?.seller_snapshot?.state_code ?? null,
+            place_of_supply_state_code: localGst?.place_of_supply_state_code ?? null,
+          },
+        )
+      : null;
 
     return (
       <div className="mx-auto max-w-3xl space-y-6 pb-12">
@@ -267,6 +349,7 @@ export function OfflineInvoiceDetail({
         <div className="flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300 print:hidden">
           <span className="font-medium">
             Offline invoice · Saved locally on this device · Local ref {localInvoice.id.slice(0, 8)}
+            {localIsGst ? ' · Provisional GST estimate' : ''}
           </span>
           <SyncBadge
             status={localSyncStatus}
@@ -276,10 +359,21 @@ export function OfflineInvoiceDetail({
 
         <Card className="p-6 print:border-none print:p-0 print:shadow-none">
           <CardContent className="space-y-6 p-0">
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <h1 className="text-2xl font-bold tracking-tight">EATERA FOODS</h1>
-                <p className="mt-1 text-xs text-muted-foreground">Sale Receipt</p>
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {localIsGst ? (localGst?.seller_snapshot?.trade_name || localGst?.seller_snapshot?.legal_name || 'Seller') : 'EATERA FOODS'}
+                </h1>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {localIsGst ? 'Tax Invoice (Provisional · Pending Sync)' : 'Sale Receipt'}
+                </p>
+                {localIsGst && localGst?.seller_snapshot ? (
+                  <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                    <p>{localGst.seller_snapshot.legal_name}</p>
+                    {localGst.seller_snapshot.address ? <p>{localGst.seller_snapshot.address}</p> : null}
+                    <p className="font-mono text-foreground">GSTIN: {localGst.seller_snapshot.gstin}</p>
+                  </div>
+                ) : null}
               </div>
               <div className="text-right">
                 <span className="text-xs font-medium">Offline invoice · {localInvoice.id.slice(0, 8)}</span>
@@ -298,38 +392,70 @@ export function OfflineInvoiceDetail({
 
             <Separator />
 
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex flex-wrap items-start justify-between gap-4 text-sm">
               <div>
                 <p className="text-xs text-muted-foreground">Billed To:</p>
                 <p className="font-semibold">{localInvoice.party_name}</p>
+                {localIsGst && localGst?.buyer_snapshot ? (
+                  <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
+                    {localGst.buyer_snapshot.gstin ? (
+                      <p className="font-mono">GSTIN: {localGst.buyer_snapshot.gstin}</p>
+                    ) : (
+                      <p>Unregistered</p>
+                    )}
+                    {localGst.buyer_snapshot.address ? <p>{localGst.buyer_snapshot.address}</p> : null}
+                  </div>
+                ) : null}
               </div>
-              <div className="text-right">
+              <div className="text-right space-y-1">
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium capitalize">
                   {localInvoice.payment_type} ({localInvoice.payment_method})
                 </span>
+                {localIsGst && localGst?.place_of_supply_state_name ? (
+                  <p className="text-xs text-muted-foreground">
+                    Place of Supply: {localGst.place_of_supply_state_name} ({localGst.place_of_supply_state_code})
+                  </p>
+                ) : null}
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-lg border">
+            <div className="overflow-x-auto rounded-lg border">
               <Table>
                 <TableHeader className="bg-muted/50">
                   <TableRow>
                     <TableHead className="w-10">#</TableHead>
                     <TableHead>Item</TableHead>
+                    {localIsGst ? <TableHead>HSN/SAC</TableHead> : null}
                     <TableHead className="text-right">Qty</TableHead>
                     <TableHead className="text-right">Rate</TableHead>
+                    {localIsGst ? <TableHead className="text-right">Taxable</TableHead> : null}
+                    {localIsGst ? <TableHead className="text-right">GST</TableHead> : null}
                     <TableHead className="text-right">Amount</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {parsedItems.map((item, index) => {
-                    const lineTotal = item.quantity * item.rate;
+                    const line = localCalc?.lines[index];
+                    const lineTotal = line ? line.line_total : item.quantity * item.rate;
                     return (
                       <TableRow key={index}>
                         <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                         <TableCell className="font-medium">{item.item_name}</TableCell>
+                        {localIsGst ? (
+                          <TableCell className="font-mono text-xs text-muted-foreground">
+                            {item.hsn_code || '—'}
+                          </TableCell>
+                        ) : null}
                         <TableCell className="text-right">{item.quantity} {item.unit}</TableCell>
                         <TableCell className="text-right">{formatCurrency(item.rate)}</TableCell>
+                        {localIsGst && line ? (
+                          <TableCell className="text-right">{formatCurrency(line.taxable_value)}</TableCell>
+                        ) : null}
+                        {localIsGst && line ? (
+                          <TableCell className="text-right text-xs">
+                            {formatCurrency(line.tax_amount)} ({line.tax_percent}%)
+                          </TableCell>
+                        ) : null}
                         <TableCell className="text-right font-medium">{formatCurrency(lineTotal)}</TableCell>
                       </TableRow>
                     );
@@ -339,7 +465,33 @@ export function OfflineInvoiceDetail({
             </div>
 
             <div className="flex justify-end">
-              <div className="w-64 space-y-2 text-sm">
+              <div className="w-72 space-y-2 text-sm">
+                {localCalc ? (
+                  <>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Taxable Value:</span>
+                      <span>{formatCurrency(localCalc.taxable_amount)}</span>
+                    </div>
+                    {localCalc.supply_type === 'intrastate' ? (
+                      <>
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>CGST:</span>
+                          <span>{formatCurrency(localCalc.cgst_amount)}</span>
+                        </div>
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>SGST:</span>
+                          <span>{formatCurrency(localCalc.sgst_amount)}</span>
+                        </div>
+                      </>
+                    ) : localCalc.supply_type === 'interstate' ? (
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>IGST:</span>
+                        <span>{formatCurrency(localCalc.igst_amount)}</span>
+                      </div>
+                    ) : null}
+                    <Separator />
+                  </>
+                ) : null}
                 <div className="flex justify-between font-semibold">
                   <span>Estimated Total:</span>
                   <span>{formatCurrency(localInvoice.estimated_total)}</span>
@@ -365,12 +517,16 @@ export function OfflineInvoiceDetail({
   // Handle synced server invoice
   const items = syncedItemsQuery.data;
   const isPaid = syncedInvoice.balance_due === 0;
+  const isGstInvoice = syncedInvoice.document_type === 'gst_tax_invoice' && Boolean(syncedInvoice.seller_gstin);
+  const isNonGst = syncedInvoice.document_type === 'non_gst';
+  const isLegacy = !isGstInvoice && !isNonGst;
+  const hsnSummary = isGstInvoice ? summarizeByHsn(items) : [];
   const mismatchFields = localInvoice && syncedInvoice.created_from_offline
     ? getOfflineInvoiceMismatches(localInvoice, syncedInvoice, items)
     : [];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 pb-12">
+    <div className="mx-auto max-w-4xl space-y-6 pb-12">
       <div className="flex items-center justify-between print:hidden">
         <Link
           href="/sales"
@@ -385,22 +541,48 @@ export function OfflineInvoiceDetail({
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales
         </Link>
         <Button variant="outline" size="sm" onClick={() => window.print()}>
-          <Printer className="mr-2 h-4 w-4" /> Print receipt
+          <Printer className="mr-2 h-4 w-4" /> Print / PDF
         </Button>
       </div>
 
       <Card className="p-6 print:border-none print:p-0 print:shadow-none">
         <CardContent className="space-y-6 p-0">
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">EATERA FOODS</h1>
-              <p className="mt-1 text-xs text-muted-foreground">Tax Invoice / Receipt</p>
-              {syncedInvoice.created_from_offline ? (
-                <p className="mt-1 text-xs font-medium">Offline invoice · Synced from offline</p>
-              ) : null}
-              {syncedInvoice.created_from_offline ? (
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {isGstInvoice
+                    ? (syncedInvoice.seller_trade_name || syncedInvoice.seller_legal_name || 'Seller')
+                    : 'EATERA FOODS'}
+                </h1>
+                {isGstInvoice ? (
+                  <Badge variant="outline" className="border-emerald-400 text-emerald-700 dark:text-emerald-400">
+                    TAX INVOICE
+                  </Badge>
+                ) : isNonGst ? (
+                  <Badge variant="secondary">Non-GST</Badge>
+                ) : (
+                  <Badge variant="outline">Legacy / Non-GST</Badge>
+                )}
+              </div>
+              {isGstInvoice ? (
+                <div className="space-y-0.5 text-xs text-muted-foreground">
+                  <p className="font-medium text-foreground">{syncedInvoice.seller_legal_name}</p>
+                  {syncedInvoice.seller_address ? <p>{syncedInvoice.seller_address}</p> : null}
+                  <p>
+                    <span className="font-semibold text-foreground">GSTIN:</span>{' '}
+                    <span className="font-mono text-foreground">{syncedInvoice.seller_gstin}</span>
+                    {syncedInvoice.seller_state_name ? ` · State: ${syncedInvoice.seller_state_name} (${syncedInvoice.seller_state_code})` : ''}
+                  </p>
+                </div>
+              ) : (
                 <p className="text-xs text-muted-foreground">
-                  Local ref {(syncedInvoice.offline_operation_id ?? localInvoice?.id ?? syncedInvoice.id).slice(0, 8)}
+                  {isLegacy ? 'Legacy invoice — no GST breakdown recorded' : 'Non-GST Invoice / Receipt'}
+                </p>
+              )}
+              {syncedInvoice.created_from_offline ? (
+                <p className="pt-1 text-xs font-medium">
+                  Offline invoice · Synced from offline · Local ref {(syncedInvoice.offline_operation_id ?? localInvoice?.id ?? syncedInvoice.id).slice(0, 8)}
                 </p>
               ) : null}
             </div>
@@ -412,15 +594,44 @@ export function OfflineInvoiceDetail({
                   localInvoice?.invoice_time,
                 )}
               </p>
+              {isGstInvoice && syncedInvoice.place_of_supply_state_name ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Place of Supply: <span className="font-medium text-foreground">{syncedInvoice.place_of_supply_state_name} ({syncedInvoice.place_of_supply_state_code})</span>
+                </p>
+              ) : null}
+              {isGstInvoice && syncedInvoice.supply_type ? (
+                <p className="text-xs capitalize text-muted-foreground">
+                  Supply: {syncedInvoice.supply_type}
+                </p>
+              ) : null}
             </div>
           </div>
 
           <Separator />
 
-          <div className="flex items-center justify-between text-sm">
-            <div>
+          <div className="flex flex-wrap items-start justify-between gap-4 text-sm">
+            <div className="space-y-0.5">
               <p className="text-xs text-muted-foreground">Billed To:</p>
-              <p className="font-semibold">{syncedInvoice.party_name}</p>
+              <p className="font-semibold">{syncedInvoice.buyer_name || syncedInvoice.party_name}</p>
+              {isGstInvoice ? (
+                <div className="space-y-0.5 text-xs text-muted-foreground">
+                  <p>
+                    {syncedInvoice.buyer_gstin ? (
+                      <>
+                        GSTIN: <span className="font-mono text-foreground">{syncedInvoice.buyer_gstin}</span>
+                      </>
+                    ) : (
+                      'Unregistered Consumer'
+                    )}
+                  </p>
+                  {syncedInvoice.buyer_address ? <p>{syncedInvoice.buyer_address}</p> : null}
+                  {syncedInvoice.buyer_state_name ? (
+                    <p>
+                      State: {syncedInvoice.buyer_state_name} ({syncedInvoice.buyer_state_code})
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             <div className="text-right">
               <span
@@ -436,40 +647,75 @@ export function OfflineInvoiceDetail({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-lg border">
+          <div className="overflow-x-auto rounded-lg border">
             <Table>
               <TableHeader className="bg-muted/50">
                 <TableRow>
                   <TableHead className="w-10">#</TableHead>
                   <TableHead>Item</TableHead>
+                  {isGstInvoice ? <TableHead>HSN/SAC</TableHead> : null}
                   <TableHead className="text-right">Qty</TableHead>
                   <TableHead className="text-right">Rate</TableHead>
+                  {isGstInvoice ? <TableHead className="text-right">Taxable</TableHead> : null}
+                  {isGstInvoice && syncedInvoice.supply_type === 'intrastate' ? (
+                    <>
+                      <TableHead className="text-right">CGST</TableHead>
+                      <TableHead className="text-right">SGST</TableHead>
+                    </>
+                  ) : isGstInvoice && syncedInvoice.supply_type === 'interstate' ? (
+                    <TableHead className="text-right">IGST</TableHead>
+                  ) : null}
                   <TableHead className="text-right">Amount</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {items.map((item, index) => {
                   const baseAmount = item.quantity * item.rate;
-                  const discountAmount = baseAmount * ((item.discount_percent || 0) / 100);
-                  const afterDiscount = baseAmount - discountAmount;
-                  const taxAmount = afterDiscount * ((item.tax_percent || 0) / 100);
-                  const lineTotal = item.amount || (afterDiscount + taxAmount);
+                  const discountAmount = item.discount_amount ?? baseAmount * ((item.discount_percent || 0) / 100);
+                  const taxable = item.taxable_value ?? (baseAmount - discountAmount);
+                  const taxAmount = item.tax_amount ?? taxable * ((item.tax_percent || 0) / 100);
+                  const lineTotal = item.amount || (taxable + taxAmount);
 
                   return (
                     <TableRow key={item.id}>
                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                       <TableCell>
                         <p className="font-medium">{item.item_name}</p>
-                        {(item.tax_percent > 0 || item.discount_percent > 0) && (
+                        {(item.discount_percent > 0 || (!isGstInvoice && item.tax_percent > 0)) && (
                           <p className="text-xs text-muted-foreground">
                             {item.discount_percent > 0 ? `-${item.discount_percent}% disc ` : ''}
-                            {item.tax_percent > 0 ? `+${item.tax_percent}% tax` : ''}
+                            {!isGstInvoice && item.tax_percent > 0 ? `+${item.tax_percent}% tax` : ''}
                           </p>
                         )}
                       </TableCell>
+                      {isGstInvoice ? (
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {item.hsn_code || '—'}
+                        </TableCell>
+                      ) : null}
                       <TableCell className="text-right">{item.quantity} {item.unit}</TableCell>
                       <TableCell className="text-right">{formatCurrency(item.rate)}</TableCell>
-                      <TableCell className="text-right font-medium">{formatCurrency(lineTotal)}</TableCell>
+                      {isGstInvoice ? (
+                        <TableCell className="text-right tabular-nums">{formatCurrency(taxable)}</TableCell>
+                      ) : null}
+                      {isGstInvoice && syncedInvoice.supply_type === 'intrastate' ? (
+                        <>
+                          <TableCell className="text-right text-xs tabular-nums">
+                            <div>{formatCurrency(item.cgst_amount ?? 0)}</div>
+                            <div className="text-muted-foreground">@{item.cgst_rate ?? 0}%</div>
+                          </TableCell>
+                          <TableCell className="text-right text-xs tabular-nums">
+                            <div>{formatCurrency(item.sgst_amount ?? 0)}</div>
+                            <div className="text-muted-foreground">@{item.sgst_rate ?? 0}%</div>
+                          </TableCell>
+                        </>
+                      ) : isGstInvoice && syncedInvoice.supply_type === 'interstate' ? (
+                        <TableCell className="text-right text-xs tabular-nums">
+                          <div>{formatCurrency(item.igst_amount ?? 0)}</div>
+                          <div className="text-muted-foreground">@{item.igst_rate ?? 0}%</div>
+                        </TableCell>
+                      ) : null}
+                      <TableCell className="text-right font-medium tabular-nums">{formatCurrency(lineTotal)}</TableCell>
                     </TableRow>
                   );
                 })}
@@ -478,17 +724,11 @@ export function OfflineInvoiceDetail({
           </div>
 
           <div className="flex justify-end">
-            <div className="w-64 space-y-2 text-sm">
+            <div className="w-72 space-y-2 text-sm">
               {syncedInvoice.subtotal !== null && (
                 <div className="flex justify-between text-muted-foreground">
                   <span>Subtotal:</span>
                   <span>{formatCurrency(syncedInvoice.subtotal)}</span>
-                </div>
-              )}
-              {Boolean(syncedInvoice.tax_amount) && (
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Tax:</span>
-                  <span>{formatCurrency(syncedInvoice.tax_amount ?? 0)}</span>
                 </div>
               )}
               {Boolean(syncedInvoice.discount_amount) && (
@@ -497,6 +737,40 @@ export function OfflineInvoiceDetail({
                   <span>-{formatCurrency(syncedInvoice.discount_amount ?? 0)}</span>
                 </div>
               )}
+              {isGstInvoice ? (
+                <>
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Taxable Value:</span>
+                    <span>{formatCurrency(syncedInvoice.taxable_amount ?? 0)}</span>
+                  </div>
+                  {syncedInvoice.supply_type === 'intrastate' ? (
+                    <>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>CGST:</span>
+                        <span>{formatCurrency(syncedInvoice.cgst_amount ?? 0)}</span>
+                      </div>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>SGST:</span>
+                        <span>{formatCurrency(syncedInvoice.sgst_amount ?? 0)}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>IGST:</span>
+                      <span>{formatCurrency(syncedInvoice.igst_amount ?? 0)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Total GST:</span>
+                    <span>{formatCurrency(syncedInvoice.tax_amount ?? 0)}</span>
+                  </div>
+                </>
+              ) : Boolean(syncedInvoice.tax_amount) ? (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Tax:</span>
+                  <span>{formatCurrency(syncedInvoice.tax_amount ?? 0)}</span>
+                </div>
+              ) : null}
               <Separator />
               <div className="flex justify-between font-bold">
                 <span>Total Amount:</span>
@@ -514,6 +788,61 @@ export function OfflineInvoiceDetail({
               )}
             </div>
           </div>
+
+          {isGstInvoice && hsnSummary.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                HSN/SAC Tax Summary
+              </p>
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader className="bg-muted/40">
+                    <TableRow>
+                      <TableHead>HSN/SAC</TableHead>
+                      <TableHead className="text-right">Taxable Value</TableHead>
+                      {syncedInvoice.supply_type === 'intrastate' ? (
+                        <>
+                          <TableHead className="text-right">CGST</TableHead>
+                          <TableHead className="text-right">SGST</TableHead>
+                        </>
+                      ) : (
+                        <TableHead className="text-right">IGST</TableHead>
+                      )}
+                      <TableHead className="text-right">Total Tax</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {hsnSummary.map((row) => (
+                      <TableRow key={`${row.hsn_code}-${row.tax_percent}`}>
+                        <TableCell className="font-mono text-xs">{row.hsn_code}</TableCell>
+                        <TableCell className="text-right text-xs tabular-nums">{formatCurrency(row.taxable_value)}</TableCell>
+                        {syncedInvoice.supply_type === 'intrastate' ? (
+                          <>
+                            <TableCell className="text-right text-xs tabular-nums">
+                              {formatCurrency(row.cgst_amount)} ({row.cgst_rate}%)
+                            </TableCell>
+                            <TableCell className="text-right text-xs tabular-nums">
+                              {formatCurrency(row.sgst_amount)} ({row.sgst_rate}%)
+                            </TableCell>
+                          </>
+                        ) : (
+                          <TableCell className="text-right text-xs tabular-nums">
+                            {formatCurrency(row.igst_amount)} ({row.igst_rate}%)
+                          </TableCell>
+                        )}
+                        <TableCell className="text-right text-xs font-medium tabular-nums">
+                          {formatCurrency(row.total_tax)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                GST tax breakup only (calculation {syncedInvoice.tax_calculation_version ?? 'gst_v1'}). Does not include IRN, e-invoice QR code, or e-way bill details.
+              </p>
+            </div>
+          ) : null}
 
           {syncedInvoice.notes ? (
             <p className="text-xs text-muted-foreground">

@@ -26,6 +26,7 @@ type SalesHistoryInvoice = {
   amount_paid: number;
   balance_due: number;
   invoice_number: number | null;
+  document_type?: string | null;
   created_from_offline: boolean | number | null;
   sync_status: OfflineInvoiceStatus | 'synced';
   sync_error: string | null;
@@ -57,7 +58,7 @@ export function OfflineSales({
     `${OFFLINE_INVOICE_SOURCE_CTE}
      SELECT i.id, i.tenant_id, i.invoice_date, i.invoice_time, i.party_id, i.party_name,
             i.payment_type, i.payment_method, i.amount_paid, i.notes, i.items,
-            i.estimated_total, i.created_at,
+            i.estimated_total, i.document_type, i.gst_details, i.tax_summary, i.created_at,
             COALESCE(NULLIF(s.status, ''), 'pending') AS sync_status, s.error AS sync_error,
             s.server_invoice_id, s.server_invoice_number
      FROM local_offline_invoices i
@@ -68,7 +69,7 @@ export function OfflineSales({
   );
   const invoices = useQuery<SalesHistoryInvoice>(
     `SELECT id, invoice_number, invoice_date, created_at, party_name, payment_type,
-            total_amount, amount_paid, balance_due, created_from_offline,
+            total_amount, amount_paid, balance_due, document_type, created_from_offline,
             'synced' AS sync_status, NULL AS sync_error, 0 AS is_local,
             NULL AS server_invoice_id
      FROM invoices
@@ -93,6 +94,7 @@ export function OfflineSales({
     total_amount: invoice.estimated_total,
     amount_paid: invoice.amount_paid,
     balance_due: Math.max(0, invoice.estimated_total - invoice.amount_paid),
+    document_type: invoice.document_type ?? null,
     created_from_offline: true,
     sync_status: invoice.sync_status,
     sync_error: invoice.sync_error,
@@ -198,6 +200,15 @@ export function OfflineSales({
                         <p className="font-medium">
                           {invoice.invoice_number === null ? `Local ref · ${invoice.id.slice(0, 8)}` : `#${invoice.invoice_number}`}
                         </p>
+                        {invoice.document_type === 'gst_tax_invoice' ? (
+                          <Badge variant="outline" className="border-emerald-400 text-emerald-700 dark:text-emerald-400">
+                            GST
+                          </Badge>
+                        ) : invoice.document_type === 'non_gst' ? (
+                          <Badge variant="secondary">Non-GST</Badge>
+                        ) : invoice.document_type === 'legacy' ? (
+                          <Badge variant="outline">Legacy</Badge>
+                        ) : null}
                         {invoice.is_local || invoice.created_from_offline ? (
                           <Badge variant="outline">Offline invoice</Badge>
                         ) : null}
