@@ -20,6 +20,12 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Data import and business backups
+
+Tenant administrators can open **Settings → Data Import & Backup** to import item or party master data from `.csv` or `.xlsx` spreadsheets. The importer supports column mapping, validates the entire file before writing, and skips existing matches without overwriting them. Item opening stock is recorded as an opening stock adjustment; party opening balances are imported as current balances. Historical invoices and expenses are not imported.
+
+The same page downloads a tenant-scoped JSON backup of active items, parties, invoices and line items, expenses, stock adjustments, and the tenant GST profile. Soft-deleted records, team accounts, and authentication credentials are excluded. Apply the latest Supabase migrations, including `013_data_import.sql`, before enabling this feature.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

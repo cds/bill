@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings, RefreshCw, FileText, ChevronDown } from 'lucide-react';
+import { Package, Users, ShoppingCart, LayoutDashboard, Receipt, LogOut, Shield, Settings, RefreshCw, FileText, Database, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -149,6 +149,10 @@ export function AppHeader({
                   <DropdownMenuItem render={<Link href="/settings/gst" />}>
                     <FileText className="h-4 w-4" />
                     GST Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuItem render={<Link href="/settings/data" />}>
+                    <Database className="h-4 w-4" />
+                    Data Import & Backup
                   </DropdownMenuItem>
                   <DropdownMenuItem render={<Link href="/team" />}>
                     <Shield className="h-4 w-4" />
