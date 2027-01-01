@@ -55,6 +55,7 @@ export type TenantGstProfile = {
   trade_name: string | null;
   gst_registered: boolean;
   gstin: string | null;
+  upi_id?: string | null;
   address_line1: string;
   address_line2: string | null;
   city: string;

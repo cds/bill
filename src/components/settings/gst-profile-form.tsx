@@ -37,6 +37,7 @@ export function GstProfileForm({
   const [tradeName, setTradeName] = useState(initialProfile?.trade_name ?? '');
   const [gstRegistered, setGstRegistered] = useState(initialProfile?.gst_registered ?? true);
   const [gstin, setGstin] = useState(initialProfile?.gstin ?? '');
+  const [upiId, setUpiId] = useState(initialProfile?.upi_id ?? '');
   const [addressLine1, setAddressLine1] = useState(initialProfile?.address_line1 ?? '');
   const [addressLine2, setAddressLine2] = useState(initialProfile?.address_line2 ?? '');
   const [city, setCity] = useState(initialProfile?.city ?? '');
@@ -106,6 +107,7 @@ export function GstProfileForm({
           trade_name: tradeName.trim() || null,
           gst_registered: gstRegistered,
           gstin: gstRegistered ? normalizedGstin : normalizedGstin,
+          upi_id: upiId.trim() || null,
           address_line1: addressLine1.trim(),
           address_line2: addressLine2.trim() || null,
           city: city.trim(),
@@ -138,7 +140,7 @@ export function GstProfileForm({
         <AlertDescription className="text-xs leading-relaxed">
           Initial GST release supports standard taxable supplies with tax-exclusive user-entered rates,
           per-line 2-decimal rounding, and CGST/SGST (intrastate) or IGST (interstate) breakup.
-          E-invoicing/IRN, QR codes, e-way bills, reverse charge, exports/SEZ, composition scheme,
+          E-invoicing/IRN, government invoice QR codes, e-way bills, reverse charge, exports/SEZ, composition scheme,
           UTGST, and cess are not included. Changes here only affect future invoices — issued invoices
           keep their original snapshot.
         </AlertDescription>
@@ -216,6 +218,21 @@ export function GstProfileForm({
                   placeholder="Brand / DBA name"
                 />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="seller-upi-id">Merchant UPI ID (Optional)</Label>
+              <Input
+                id="seller-upi-id"
+                value={upiId}
+                disabled={!canEdit}
+                onChange={(event) => setUpiId(event.target.value)}
+                placeholder="business@bank"
+                autoComplete="off"
+              />
+              <p className="text-xs text-muted-foreground">
+                Used to create a payment QR for the invoice balance due. Keep this blank to hide payment QR codes.
+              </p>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

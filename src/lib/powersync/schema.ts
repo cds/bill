@@ -62,6 +62,7 @@ const tenant_gst_profiles = new Table(
     trade_name: column.text,
     gst_registered: column.integer,
     gstin: column.text,
+    upi_id: column.text,
     address_line1: column.text,
     address_line2: column.text,
     city: column.text,

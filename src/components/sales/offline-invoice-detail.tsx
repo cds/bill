@@ -1,14 +1,17 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
+import Image from 'next/image';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Download, Printer, Share2 } from 'lucide-react';
 import { SyncBadge } from '@/components/powersync/sync-badge';
 import type { NewOfflineInvoiceItem, OfflineInvoiceTaxSummary } from '@/lib/powersync/invoice-writes';
 import { OFFLINE_INVOICE_SOURCE_CTE } from '@/lib/powersync/invoice-writes';
@@ -17,6 +20,14 @@ import {
   summarizeByHsn,
   type GstDetailsInput,
 } from '@/lib/gst';
+import QRCode from 'qrcode';
+import {
+  createUpiPaymentUri,
+  generateInvoiceReceiptPdf,
+  isValidUpiId,
+  type InvoiceReceiptPdfData,
+  type ReceiptLayout,
+} from '@/lib/invoice-receipt-pdf';
 
 type SyncedInvoice = {
   id: string;
@@ -105,6 +116,170 @@ type LocalOfflineInvoice = {
   server_invoice_id: string | null;
 };
 
+type MerchantProfile = {
+  upi_id: string | null;
+  legal_name: string | null;
+  trade_name: string | null;
+  gstin?: string | null;
+  address_line1?: string | null;
+  address_line2?: string | null;
+  city?: string | null;
+  state_name?: string | null;
+  postal_code?: string | null;
+};
+
+function UpiPaymentQr({
+  upiId,
+  merchantName,
+  balanceDue,
+  invoiceNumber,
+}: {
+  upiId: string | null | undefined;
+  merchantName: string;
+  balanceDue: number;
+  invoiceNumber: string;
+}) {
+  const [qrCode, setQrCode] = useState<{ key: string; dataUrl: string } | null>(null);
+  const qrCodeKey = JSON.stringify([upiId, merchantName, balanceDue, invoiceNumber]);
+
+  useEffect(() => {
+    if (!isValidUpiId(upiId) || balanceDue <= 0) return;
+    let active = true;
+    QRCode.toDataURL(
+      createUpiPaymentUri(upiId, merchantName, balanceDue, invoiceNumber),
+      { width: 220, margin: 1 },
+    ).then((value) => {
+      if (active) setQrCode({ key: qrCodeKey, dataUrl: value });
+    }).catch((error: unknown) => {
+      if (active) {
+        toast.error(error instanceof Error ? error.message : 'Could not generate the UPI payment QR code.');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [upiId, merchantName, balanceDue, invoiceNumber, qrCodeKey]);
+
+  if (!qrCode || qrCode.key !== qrCodeKey) return null;
+  return (
+    <div className="flex items-center gap-3 border-t pt-4 print:break-inside-avoid">
+      <Image src={qrCode.dataUrl} alt="UPI payment QR code" width={96} height={96} unoptimized />
+      <div className="text-xs">
+        <p className="font-semibold">Scan to pay</p>
+        <p>{upiId}</p>
+        <p>Balance due: {formatCurrency(balanceDue)}</p>
+      </div>
+    </div>
+  );
+}
+
+function ReceiptControls({
+  layout,
+  onLayoutChange,
+  receipt,
+  upiId,
+  merchantName,
+  balanceDue,
+}: {
+  layout: ReceiptLayout;
+  onLayoutChange: (layout: ReceiptLayout) => void;
+  receipt: InvoiceReceiptPdfData;
+  upiId: string | null | undefined;
+  merchantName: string;
+  balanceDue: number;
+}) {
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const createPdf = () => generateInvoiceReceiptPdf(
+    receipt,
+    layout,
+    isValidUpiId(upiId) && balanceDue > 0
+      ? createUpiPaymentUri(upiId, merchantName, balanceDue, receipt.invoiceNumber)
+      : undefined,
+  );
+
+  const downloadPdf = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleShare = async () => {
+    setIsGenerating(true);
+    try {
+      const blob = await createPdf();
+      const fileName = `invoice-${receipt.invoiceNumber}.pdf`;
+      const file = new File([blob], fileName, { type: 'application/pdf' });
+      if (
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          files: [file],
+          title: `Invoice #${receipt.invoiceNumber}`,
+          text: `Invoice from ${receipt.sellerName}`,
+        });
+      } else {
+        downloadPdf(blob, fileName);
+        toast.info('Invoice PDF downloaded. Attach it to your WhatsApp message.');
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      toast.error(error instanceof Error ? error.message : 'Could not create or share the invoice PDF.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleDownload = async () => {
+    setIsGenerating(true);
+    try {
+      const blob = await createPdf();
+      downloadPdf(blob, `invoice-${receipt.invoiceNumber}.pdf`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not create the invoice PDF.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+      <label className="flex items-center gap-2 text-xs">
+        Receipt layout
+        <select
+          aria-label="Receipt layout"
+          className="h-9 rounded-md border bg-background px-2 text-sm"
+          value={layout}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === 'a4' || value === '58mm' || value === '80mm') {
+              onLayoutChange(value);
+            }
+          }}
+        >
+          <option value="a4">A4</option>
+          <option value="58mm">58 mm thermal</option>
+          <option value="80mm">80 mm thermal</option>
+        </select>
+      </label>
+      <Button variant="outline" size="sm" onClick={() => window.print()}>
+        <Printer className="mr-2 h-4 w-4" /> Print
+      </Button>
+      <Button variant="outline" size="sm" disabled={isGenerating} onClick={handleDownload}>
+        <Download className="mr-2 h-4 w-4" /> PDF
+      </Button>
+      <Button size="sm" disabled={isGenerating} onClick={handleShare}>
+        <Share2 className="mr-2 h-4 w-4" /> Share PDF
+      </Button>
+    </div>
+  );
+}
+
 function parseJsonObject<T>(raw: string | T | null | undefined): T | null {
   if (!raw) return null;
   if (typeof raw !== 'string') return raw;
@@ -188,6 +363,7 @@ export function OfflineInvoiceDetail({
   invoiceId: string;
   onBack?: () => void;
 }) {
+  const [layout, setLayout] = useState<ReceiptLayout>('a4');
   const syncedInvoiceQuery = useQuery<SyncedInvoice>(
     `SELECT * FROM invoices WHERE id = ? AND tenant_id = ?`,
     [invoiceId, tenantId],
@@ -221,6 +397,20 @@ export function OfflineInvoiceDetail({
      WHERE i.id = ? OR s.server_invoice_id = ?`,
     [tenantId, tenantId, invoiceId, invoiceId],
   );
+
+  const merchantProfileQuery = useQuery<MerchantProfile>(
+    `SELECT upi_id, legal_name, trade_name, gstin, address_line1, address_line2, city, state_name, postal_code
+     FROM tenant_gst_profiles
+     WHERE tenant_id = ?
+     LIMIT 1`,
+    [tenantId],
+  );
+  const merchantProfile = merchantProfileQuery.data[0];
+  useEffect(() => {
+    if (merchantProfileQuery.error) {
+      toast.error(`Could not load merchant payment details: ${merchantProfileQuery.error.message}`);
+    }
+  }, [merchantProfileQuery.error]);
 
   const syncedInvoice = syncedInvoiceQuery.data[0];
   const localInvoice = localInvoiceQuery.data[0];
@@ -325,9 +515,48 @@ export function OfflineInvoiceDetail({
           },
         )
       : null;
+    const localInvoiceNumber = localInvoice.server_invoice_number?.toString() ?? localInvoice.id.slice(0, 8);
+    const localBalanceDue = Math.max(0, localInvoice.estimated_total - localInvoice.amount_paid);
+    const localSellerName = localGst?.seller_snapshot?.trade_name
+      || localGst?.seller_snapshot?.legal_name
+      || merchantProfile?.trade_name
+      || merchantProfile?.legal_name
+      || 'EATERA FOODS';
+    const localReceipt: InvoiceReceiptPdfData = {
+      invoiceNumber: localInvoiceNumber,
+      sellerName: localSellerName,
+      sellerDetails: [
+        localGst?.seller_snapshot?.gstin ? `GSTIN: ${localGst.seller_snapshot.gstin}` : null,
+        localGst?.seller_snapshot?.address
+          || [
+            merchantProfile?.address_line1,
+            merchantProfile?.address_line2,
+            merchantProfile?.city,
+            merchantProfile?.state_name,
+            merchantProfile?.postal_code,
+          ].filter(Boolean).join(', ') || null,
+      ].filter((detail): detail is string => Boolean(detail)),
+      date: new Date(`${localInvoice.invoice_date}T${localInvoice.invoice_time || '00:00'}`).toLocaleDateString('en-IN'),
+      customerName: localInvoice.party_name,
+      items: parsedItems.map((item, index) => ({
+        name: item.item_name,
+        quantity: item.quantity,
+        unit: item.unit,
+        rate: item.rate,
+        amount: localCalc?.lines[index]?.line_total ?? item.quantity * item.rate,
+      })),
+      summary: [
+        ...(localCalc ? [{ label: 'Taxable Value', amount: localCalc.taxable_amount }] : []),
+        ...(localCalc?.tax_amount ? [{ label: 'Tax', amount: localCalc.tax_amount }] : []),
+        { label: 'Total', amount: localInvoice.estimated_total },
+        { label: 'Amount Paid', amount: localInvoice.amount_paid },
+        { label: 'Balance Due', amount: localBalanceDue },
+      ],
+      notes: localInvoice.notes,
+    };
 
     return (
-      <div className="mx-auto max-w-3xl space-y-6 pb-12">
+      <div className="invoice-receipt-page mx-auto max-w-3xl space-y-6 pb-12" data-receipt-layout={layout}>
         <div className="flex items-center justify-between print:hidden">
           <Link
             href="/sales"
@@ -341,9 +570,14 @@ export function OfflineInvoiceDetail({
           >
             <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales
           </Link>
-          <Button variant="outline" size="sm" onClick={() => window.print()}>
-            <Printer className="mr-2 h-4 w-4" /> Print receipt
-          </Button>
+          <ReceiptControls
+            layout={layout}
+            onLayoutChange={setLayout}
+            receipt={localReceipt}
+            upiId={merchantProfile?.upi_id}
+            merchantName={localSellerName}
+            balanceDue={localBalanceDue}
+          />
         </div>
 
         <div className="flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300 print:hidden">
@@ -508,6 +742,12 @@ export function OfflineInvoiceDetail({
                 <strong>Notes:</strong> {localInvoice.notes}
               </p>
             ) : null}
+            <UpiPaymentQr
+              upiId={merchantProfile?.upi_id}
+              merchantName={localSellerName}
+              balanceDue={localBalanceDue}
+              invoiceNumber={localInvoiceNumber}
+            />
           </CardContent>
         </Card>
       </div>
@@ -524,9 +764,50 @@ export function OfflineInvoiceDetail({
   const mismatchFields = localInvoice && syncedInvoice.created_from_offline
     ? getOfflineInvoiceMismatches(localInvoice, syncedInvoice, items)
     : [];
+  const syncedInvoiceNumber = syncedInvoice.invoice_number.toString();
+  const syncedSellerName = syncedInvoice.seller_trade_name
+    || syncedInvoice.seller_legal_name
+    || merchantProfile?.trade_name
+    || merchantProfile?.legal_name
+    || 'EATERA FOODS';
+  const syncedReceipt: InvoiceReceiptPdfData = {
+    invoiceNumber: syncedInvoiceNumber,
+    sellerName: syncedSellerName,
+    sellerDetails: [
+      syncedInvoice.seller_gstin || merchantProfile?.gstin
+        ? `GSTIN: ${syncedInvoice.seller_gstin || merchantProfile?.gstin}`
+        : null,
+      syncedInvoice.seller_address
+        || [
+          merchantProfile?.address_line1,
+          merchantProfile?.address_line2,
+          merchantProfile?.city,
+          merchantProfile?.state_name,
+          merchantProfile?.postal_code,
+        ].filter(Boolean).join(', ') || null,
+    ].filter((detail): detail is string => Boolean(detail)),
+    date: new Date(syncedInvoice.invoice_date).toLocaleDateString('en-IN'),
+    customerName: syncedInvoice.buyer_name || syncedInvoice.party_name,
+    items: items.map((item) => ({
+      name: item.item_name,
+      quantity: item.quantity,
+      unit: item.unit,
+      rate: item.rate,
+      amount: item.amount,
+    })),
+    summary: [
+      { label: 'Subtotal', amount: syncedInvoice.subtotal ?? 0 },
+      ...(syncedInvoice.discount_amount ? [{ label: 'Discount', amount: syncedInvoice.discount_amount }] : []),
+      ...(syncedInvoice.tax_amount ? [{ label: 'Tax', amount: syncedInvoice.tax_amount }] : []),
+      { label: 'Total', amount: syncedInvoice.total_amount },
+      { label: 'Amount Paid', amount: syncedInvoice.amount_paid },
+      { label: 'Balance Due', amount: syncedInvoice.balance_due },
+    ],
+    notes: syncedInvoice.notes,
+  };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-12">
+    <div className="invoice-receipt-page mx-auto max-w-4xl space-y-6 pb-12" data-receipt-layout={layout}>
       <div className="flex items-center justify-between print:hidden">
         <Link
           href="/sales"
@@ -540,9 +821,14 @@ export function OfflineInvoiceDetail({
         >
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales
         </Link>
-        <Button variant="outline" size="sm" onClick={() => window.print()}>
-          <Printer className="mr-2 h-4 w-4" /> Print / PDF
-        </Button>
+        <ReceiptControls
+          layout={layout}
+          onLayoutChange={setLayout}
+          receipt={syncedReceipt}
+          upiId={merchantProfile?.upi_id}
+          merchantName={syncedSellerName}
+          balanceDue={syncedInvoice.balance_due}
+        />
       </div>
 
       <Card className="p-6 print:border-none print:p-0 print:shadow-none">
@@ -849,6 +1135,12 @@ export function OfflineInvoiceDetail({
               <strong>Notes:</strong> {syncedInvoice.notes}
             </p>
           ) : null}
+          <UpiPaymentQr
+            upiId={merchantProfile?.upi_id}
+            merchantName={syncedSellerName}
+            balanceDue={syncedInvoice.balance_due}
+            invoiceNumber={syncedInvoiceNumber}
+          />
         </CardContent>
       </Card>
       {mismatchFields.length > 0 ? (

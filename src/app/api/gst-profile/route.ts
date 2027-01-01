@@ -76,6 +76,9 @@ export async function PUT(request: Request) {
   const country = typeof body.country === 'string' && body.country.trim()
     ? body.country.trim()
     : 'India';
+  const upiId = typeof body.upi_id === 'string' && body.upi_id.trim()
+    ? body.upi_id.trim()
+    : null;
 
   if (!legalName) {
     return NextResponse.json({ error: 'Legal business name is required.' }, { status: 400 });
@@ -88,6 +91,9 @@ export async function PUT(request: Request) {
   }
   if (!stateCode || !isValidStateCode(stateCode)) {
     return NextResponse.json({ error: 'Select a valid registered state.' }, { status: 400 });
+  }
+  if (upiId && !/^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/.test(upiId)) {
+    return NextResponse.json({ error: 'Enter a valid UPI ID (for example, name@bank).' }, { status: 400 });
   }
 
   const normalizedGstin = normalizeGstin(typeof body.gstin === 'string' ? body.gstin : null);
@@ -110,6 +116,7 @@ export async function PUT(request: Request) {
     trade_name: tradeName,
     gst_registered: gstRegistered,
     gstin: normalizedGstin,
+    upi_id: upiId,
     address_line1: addressLine1,
     address_line2: addressLine2,
     city,

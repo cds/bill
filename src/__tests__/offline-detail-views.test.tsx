@@ -84,7 +84,20 @@ describe('offline detail views', () => {
       expect(container.textContent).toContain('Premium Basmati Rice');
       expect(container.textContent).toContain('Paid');
       expect(container.textContent).toContain('Legacy / Non-GST');
-      expect(container.textContent).toContain('Print / PDF');
+      expect(container.textContent).toContain('Print');
+      expect(container.textContent).toContain('PDF');
+      expect(container.textContent).toContain('Share PDF');
+      const receipt = container.querySelector('.invoice-receipt-page');
+      const layoutSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Receipt layout"]');
+      expect(receipt?.getAttribute('data-receipt-layout')).toBe('a4');
+      expect(layoutSelect).not.toBeNull();
+
+      await act(async () => {
+        layoutSelect!.value = '80mm';
+        layoutSelect!.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      expect(receipt?.getAttribute('data-receipt-layout')).toBe('80mm');
     });
 
     it('renders GST tax invoice breakup with seller/buyer GSTIN, HSN summary, and CGST/SGST', async () => {
@@ -222,6 +235,7 @@ describe('offline detail views', () => {
       expect(container.textContent).toContain('2:35 PM');
       expect(container.textContent).toContain('Offline invoice');
       expect(container.textContent).toContain('Pending Sync');
+      expect(container.querySelector('.invoice-receipt-page')?.getAttribute('data-receipt-layout')).toBe('a4');
       const localQuery = mockUseQuery.mock.calls.find(([sql]) =>
         String(sql).includes('FROM local_offline_invoices i'),
       );

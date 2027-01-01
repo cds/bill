@@ -181,7 +181,88 @@ body[data-offline-mode="true"] [data-slot="card"] [data-slot="card-footer"] {
   background: oklch(0.945 0.009 250);
 }
 
+@page receipt-a4 {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@page receipt-58mm {
+  size: 58mm 200mm;
+  margin: 3mm;
+}
+
+@page receipt-80mm {
+  size: 80mm 200mm;
+  margin: 4mm;
+}
+
 @media print {
+  body:has(.invoice-receipt-page) *:not(.invoice-receipt-page):not(.invoice-receipt-page *) {
+    display: none !important;
+  }
+
+  .invoice-receipt-page {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .invoice-receipt-page[data-receipt-layout="a4"] {
+    page: receipt-a4;
+  }
+
+  .invoice-receipt-page[data-receipt-layout="58mm"] {
+    page: receipt-58mm;
+  }
+
+  .invoice-receipt-page[data-receipt-layout="80mm"] {
+    page: receipt-80mm;
+  }
+
+  .invoice-receipt-page .space-y-6 > :not(:last-child) {
+    margin-block-end: 4mm;
+  }
+
+  .invoice-receipt-page [data-slot="table-container"] {
+    overflow: visible !important;
+  }
+
+  .invoice-receipt-page table {
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .invoice-receipt-page th,
+  .invoice-receipt-page td {
+    padding: 1mm 0.5mm !important;
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-receipt-page tr {
+    break-inside: avoid;
+  }
+
+  .invoice-receipt-page[data-receipt-layout="58mm"],
+  .invoice-receipt-page[data-receipt-layout="80mm"] {
+    font-size: 8pt;
+  }
+
+  .invoice-receipt-page[data-receipt-layout="58mm"] th,
+  .invoice-receipt-page[data-receipt-layout="58mm"] td {
+    font-size: 6pt;
+  }
+
+  .invoice-receipt-page[data-receipt-layout="80mm"] th,
+  .invoice-receipt-page[data-receipt-layout="80mm"] td {
+    font-size: 7pt;
+  }
+
+  .invoice-receipt-page img {
+    max-width: 100%;
+    object-fit: contain;
+  }
+
   body[data-offline-mode="true"] [data-slot="card"] {
     background: transparent;
     border: 0;
