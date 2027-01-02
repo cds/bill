@@ -197,7 +197,7 @@ body[data-offline-mode="true"] [data-slot="card"] [data-slot="card-footer"] {
 }
 
 @media print {
-  body:has(.invoice-receipt-page) *:not(.invoice-receipt-page):not(.invoice-receipt-page *) {
+  body:has(.invoice-receipt-page) *:not(.invoice-receipt-page):not(.invoice-receipt-page *):not(:has(.invoice-receipt-page)) {
     display: none !important;
   }
 

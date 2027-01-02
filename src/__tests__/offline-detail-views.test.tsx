@@ -79,6 +79,12 @@ describe('offline detail views', () => {
         root.render(<OfflineInvoiceDetail tenantId="tenant-1" invoiceId="inv-1" />);
       });
 
+      const merchantProfileQuery = mockUseQuery.mock.calls
+        .map(([sql]) => sql)
+        .find((sql): sql is string =>
+          typeof sql === 'string' && sql.includes('FROM tenant_gst_profiles'));
+      expect(merchantProfileQuery).toContain('pincode');
+      expect(merchantProfileQuery).not.toContain('postal_code');
       expect(container.textContent).toContain('#1042');
       expect(container.textContent).toContain('Metro Retailers');
       expect(container.textContent).toContain('Premium Basmati Rice');

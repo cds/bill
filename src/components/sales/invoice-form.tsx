@@ -430,7 +430,7 @@ export function InvoiceForm({
           discount_percent: i.discount_percent,
         }))
       };
-      if (!invoice && itemLookupTenantId) {
+      if (!invoice && itemLookupTenantId && getSyncMode() === 'local') {
         if (!database) {
           throw new Error('The offline invoice database is not ready. Reopen this form when the local workspace is available.');
         }

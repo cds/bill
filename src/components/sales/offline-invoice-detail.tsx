@@ -125,7 +125,7 @@ type MerchantProfile = {
   address_line2?: string | null;
   city?: string | null;
   state_name?: string | null;
-  postal_code?: string | null;
+  pincode?: string | null;
 };
 
 function UpiPaymentQr({
@@ -399,7 +399,7 @@ export function OfflineInvoiceDetail({
   );
 
   const merchantProfileQuery = useQuery<MerchantProfile>(
-    `SELECT upi_id, legal_name, trade_name, gstin, address_line1, address_line2, city, state_name, postal_code
+    `SELECT upi_id, legal_name, trade_name, gstin, address_line1, address_line2, city, state_name, pincode
      FROM tenant_gst_profiles
      WHERE tenant_id = ?
      LIMIT 1`,
@@ -533,7 +533,7 @@ export function OfflineInvoiceDetail({
             merchantProfile?.address_line2,
             merchantProfile?.city,
             merchantProfile?.state_name,
-            merchantProfile?.postal_code,
+            merchantProfile?.pincode,
           ].filter(Boolean).join(', ') || null,
       ].filter((detail): detail is string => Boolean(detail)),
       date: new Date(`${localInvoice.invoice_date}T${localInvoice.invoice_time || '00:00'}`).toLocaleDateString('en-IN'),
@@ -783,7 +783,7 @@ export function OfflineInvoiceDetail({
           merchantProfile?.address_line2,
           merchantProfile?.city,
           merchantProfile?.state_name,
-          merchantProfile?.postal_code,
+          merchantProfile?.pincode,
         ].filter(Boolean).join(', ') || null,
     ].filter((detail): detail is string => Boolean(detail)),
     date: new Date(syncedInvoice.invoice_date).toLocaleDateString('en-IN'),
